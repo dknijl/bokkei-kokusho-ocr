@@ -175,11 +175,13 @@ export class BatchController {
               : await dependencies.recognize(prepared.page, job.request, notify, this.controller.signal);
             abortCheck(this.controller.signal);
             assertResultIdentity(result, job.request);
+            const originalWidth = row.page.sourceWidth || result.imageWidth;
+            const originalHeight = row.page.sourceHeight || result.imageHeight;
             prepared.page.sourceWidth = result.imageWidth;
             prepared.page.sourceHeight = result.imageHeight;
             const key = buildOcrCacheKeyForPage(prepared.page, job.manifestUrl, job.modelRevision, job.pipelineVersion, job.options, job.identity);
             cache = cacheEntryFromResult(key, prepared.page, job.manifestUrl, result);
-            next = { ...row, page: prepared.page, status: result.lines.length ? "done" : "no-text-detected", result, error: undefined };
+            next = { ...row, page: { ...prepared.page, sourceWidth: originalWidth, sourceHeight: originalHeight }, status: result.lines.length ? "done" : "no-text-detected", result, error: undefined };
           } catch (error) {
             abortCheck(this.controller.signal);
             if (!(error instanceof OcrFailure) || !["image", "unsupported"].includes(error.kind)) throw error;

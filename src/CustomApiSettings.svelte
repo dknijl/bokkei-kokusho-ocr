@@ -1,0 +1,181 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiPresets, listApiModels, validEndpoint, type ApiConnection } from "./lib/ocr/custom-api";
+  import { encryptKey, decryptKey, type EncryptedKey } from "./lib/ocr/key-storage";
+  import type { Locale } from "./lib/i18n";
+  let { config = $bindable(), locale }: { config: ApiConnection; locale: Locale } = $props();
+  const tr = (ja: string, en: string) => locale === "ja" ? ja : en;
+  const storage = "bokkei-custom-api-profiles-v1";
+  let help: HTMLDialogElement;
+  type Profile = (typeof apiPresets)[number] & { encryptedKey?: EncryptedKey };
+  let saved = $state<Profile[]>([]);
+  let vault: HTMLDialogElement;
+  let mode = $state<"save" | "unlock">("save");
+  let passphrase = $state("");
+  let passwordError = $state("");
+  let working = $state(false);
+  let storedKey = $derived(saved.find(p => p.endpoint === config.endpoint && p.model === config.model)?.encryptedKey);
+  let notice = $state("");
+  let models = $state<string[]>([]);
+  let committedKey = $state("");
+  let refresh = $state(0);
+  let loading = $state(false);
+  let catalogError = $state("");
+  let provider = $derived(apiPresets.find(profile => profile.endpoint === config.endpoint));
+  let profiles = $derived([...apiPresets, ...saved]);
+  let selectedProfile = $derived(profiles.findIndex(p => p.endpoint === config.endpoint && p.model === config.model));
+  $effect(() => {
+    const endpoint = config.endpoint;
+    const key = committedKey;
+    const active = provider;
+    refresh;
+    models = [];
+    catalogError = "";
+    loading = false;
+    if (!active || (!key && active.name !== "OpenRouter")) return;
+    const controller = new AbortController();
+    loading = true;
+    listApiModels(endpoint, key, controller.signal).then(ids => {
+      if (!controller.signal.aborted) models = ids;
+    }).catch(error => {
+      if (!controller.signal.aborted) catalogError = /^HTTP [0-9]{3}$/.test(error.message) ? error.message : "API";
+    }).finally(() => {
+      if (!controller.signal.aborted) loading = false;
+    });
+    return () => controller.abort();
+  });
+  onMount(() => {
+    try {
+      const values = JSON.parse(localStorage.getItem(storage) || "[]");
+      if (Array.isArray(values)) saved = values.filter(p => p && typeof p.name === "string" && typeof p.model === "string" && validEndpoint(p.endpoint)).map(p => ({ encryptedKey: p.encryptedKey, name: p.name, model: p.model, endpoint: p.endpoint === "https://api.anthropic.com/v1/messages" ? "https://api.anthropic.com/v1/chat/completions" : p.endpoint }));
+    } catch { /* Manual configuration remains available. */ }
+  });
+  function openVault(action: "save" | "unlock") {
+    mode = action;
+    passwordError = "";
+    passphrase = "";
+    vault.showModal();
+  }
+  async function submitVault() {
+    if (working || !passphrase) return;
+    working = true;
+    const {endpoint, model, key} = config;
+    try {
+      if (mode === "unlock" && storedKey) {
+        const secret = await decryptKey(storedKey, passphrase, endpoint, model);
+        if (endpoint !== config.endpoint || model !== config.model || !vault.open) return;
+        config.key = secret;
+        committedKey = secret.trim();
+        notice = tr("APIキーのロックを解除しました。", "API key unlocked.");
+      } else if (mode === "save") {
+        const record = await encryptKey(key.trim(), passphrase, endpoint, model);
+        if (endpoint !== config.endpoint || model !== config.model || !vault.open) return;
+        saveProfile(record);
+      }
+      vault.close();
+    } catch {
+      passwordError = mode === "unlock" ? tr("解除できません。パスフレーズを確認してください。", "Could not unlock the key. Check your passphrase.")
+        : tr("暗号化保存できませんでした。", "Could not save the encrypted key.");
+    } finally { working = false; }
+  }
+  function saveProfile(encryptedKey = storedKey) {
+    const { endpoint, model } = config;
+    const name = model + " · " + new URL(endpoint).host;
+    const profiles = [...saved.filter(p => p.endpoint !== endpoint || p.model !== model), { name, endpoint, model, encryptedKey }];
+    localStorage.setItem(storage, JSON.stringify(profiles));
+      saved = profiles;
+      notice = tr("接続設定を保存しました。", "Connection saved.");
+  }
+  function startSave() {
+    if (config.key.trim()) return openVault("save");
+    try { saveProfile(); } catch { notice = tr("設定を保存できませんでした。", "Could not save settings."); }
+  }
+</script>
+
+<section class="settings" aria-label={tr("独自AI API設定", "Custom AI API settings")}>
+  <div class="fields">
+  <label>{tr("接続設定", "Connection")}
+    <select value={selectedProfile >= 0 ? selectedProfile : apiPresets.findIndex(p => p === provider)} onchange={e => {
+      committedKey = "";
+      const profile = profiles[Number(e.currentTarget.value)];
+      config = { endpoint: profile?.endpoint ?? "", model: profile?.model ?? "", key: "" };
+      notice = "";
+    }}>
+      {#each profiles as profile, index (index)}<option value={index}>{profile.name}</option>{/each}
+      <option value="-1">{tr("その他（OpenAI互換）", "Other (OpenAI compatible)")}</option>
+    </select>
+  </label>
+  <label>{tr("接続先URL", "Endpoint URL")}<input type="url" value={config.endpoint} placeholder="https://…/chat/completions" oninput={e => { config.endpoint = e.currentTarget.value; config.key = ""; committedKey = ""; }} /></label>
+  <label>API Key<input type="password" autocomplete="off" bind:value={config.key} onchange={() => committedKey = config.key.trim()} /></label>
+  {#if provider}
+    <label>{tr("モデル一覧", "Models")}
+      <select value={models.includes(config.model) ? config.model : ""} disabled={!models.length}
+        onchange={e => config.model = e.currentTarget.value}>
+        <option value="" disabled>{loading ? tr("取得中…", "Loading…") : tr("モデルを選択", "Select a model")}</option>
+        {#each models as id (id)}<option value={id}>{id}</option>{/each}
+      </select>
+    </label>
+    <button type="button" disabled={loading || (provider.name !== "OpenRouter" && !config.key.trim())}
+      onclick={() => { committedKey = config.key.trim(); refresh++; }}>{tr("一覧を更新", "Refresh models")}</button>
+  {/if}
+  <label>{tr("画像対応モデルID", "Vision model ID")}<input bind:value={config.model} /></label>
+  </div>
+  <div class="actions">
+  <button type="button" disabled={!validEndpoint(config.endpoint) || !config.model.trim()} onclick={startSave}>{tr("接続設定を保存", "Save connection")}</button>
+  {#if storedKey && !config.key}
+    <button type="button" onclick={() => openVault("unlock")}>{tr("APIキーのロックを解除", "Unlock API key")}</button>
+  {/if}
+  <small role="status">
+    {#if catalogError}{tr("一覧を取得できません。接続先とキーを確認してください。", "Check the endpoint and key.")} ({catalogError})
+    {:else if notice}{notice}
+    {:else if provider && !loading && (committedKey || provider.name === "OpenRouter") && !models.length}{tr("対象モデルがありません。", "No matching models.")}{/if}
+  </small>
+  <button class="help" type="button" aria-haspopup="dialog" onclick={() => help.showModal()}>{tr("使い方・ヘルプ", "API help")}</button>
+  </div>
+</section>
+
+<dialog bind:this={vault} aria-labelledby="key-dialog-title" onclose={() => passphrase = ""}>
+  <form onsubmit={e => { e.preventDefault(); void submitVault(); }}>
+    <h2 id="key-dialog-title">{mode === "save" ? tr("APIキーを暗号化して保存", "Save encrypted API key") : tr("APIキーのロックを解除", "Unlock API key")}</h2>
+    <p>{mode === "save" ? tr("次回の解除に使うパスフレーズを設定してください。", "Choose a passphrase to unlock this key next time.") : tr("保存時のパスフレーズを入力してください。", "Enter the passphrase used when saving this key.")}</p>
+    <label>{tr("パスフレーズ", "Passphrase")}<input required minlength={mode === "save" ? 12 : 1} autocomplete="off" type="password" bind:value={passphrase} /></label>
+    {#if mode === "save"}<small>{tr("12文字以上。忘れた場合はAPIキーを入力し直してください。", "Use at least 12 characters. If you forget it, enter your API key again.")}</small>{/if}
+    <div role="alert">{passwordError}</div>
+    <div class="actions"><button disabled={working} type="submit">{mode === "save" ? tr("暗号化して保存", "Encrypt and save") : tr("解除", "Unlock")}</button>
+      <button type="button" onclick={() => vault.close()}>{tr("キャンセル", "Cancel")}</button></div>
+  </form>
+</dialog>
+
+<dialog bind:this={help} aria-labelledby="api-help-title">
+  <header><h2 id="api-help-title">{tr("独自AI APIの使い方", "Using a custom AI API")}</h2>
+    <button type="button" onclick={() => help.close()}>{tr("閉じる", "Close")}</button>
+  </header>
+  <ol>
+    <li>{tr("接続先を選び、そのサービスで発行したAPIキーを入力します。", "Choose a provider and enter an API key issued by that provider.")}</li>
+    <li>{tr("画像を読めるモデルを一覧から選ぶか、モデルIDを直接入力します。OpenRouterの一覧には画像入力とテキスト出力に対応するモデルが表示されます。", "Choose a vision model from the list or enter its model ID. The OpenRouter list shows models that accept images and return text.")}</li>
+    <li>{tr("「範囲を選んでAI OCR」を開き、既存の枠を選ぶか画像をドラッグして枠を追加します。「選択範囲をOCR」で翻刻し、結果を確認して「AI OCR結果を反映」を押します。", "Choose “Run AI OCR on regions”. Select existing boxes or drag to add a region. Run OCR on the selection, review the text, then choose “Apply AI OCR results”.")}</li>
+  </ol>
+  <h3>{tr("その他のOpenAI互換APIを使う", "Connect another OpenAI-compatible API")}</h3>
+  <p>{tr("「その他（OpenAI互換）」を選び、提供元のChat Completions URLを最後まで入力してください。", "Choose “Other (OpenAI compatible)” and enter the provider’s full Chat Completions URL.")} <code>https://example.org/v1/chat/completions</code></p>
+  <p>{tr("ブラウザーからの接続（CORS）と画像入力に対応するサービスを使えます。401・403が出た場合は、キーとモデルの利用権限を確認してください。", "The endpoint must allow browser requests (CORS) and accept image input. For HTTP 401 or 403, check your key and model permissions.")}</p>
+  <h3>{tr("暗号化通信とデータの保存", "Encrypted connections and data storage")}</h3>
+  <p>{tr("ブラウザは、APIキーと選択範囲の画像をHTTPS（TLS）で暗号化して、指定したAI APIに直接送信します。翻刻は接続先のAIモデルが行い、結果をブラウザに返します。この通信は墨景のサーバーを経由せず、墨景のサーバーにAPIキー・送信画像・翻刻結果は保存されません。", "Your browser sends your API key and the selected image regions directly to the AI provider over an HTTPS connection encrypted with TLS. The provider transcribes the images and returns the results to your browser. Bokkei’s server does not relay these requests or store your API key, submitted images or transcription results.")}</p>
+  <p>{tr("「接続設定を保存」でパスフレーズを設定すると、APIキーはブラウザのローカルストレージにAES-256-GCMで暗号化して保存されます。パスフレーズは保存されません。再読み込み後は保存した接続設定を選び、「APIキーのロックを解除」を押してください。料金や送信画像の保存・利用については、接続先のサービスの条件をご確認ください。", "Choose Save connection and set a passphrase to encrypt the API key with AES-256-GCM in local storage. The passphrase is not stored. After reloading, select the saved connection and choose Unlock API key. Check the provider’s terms for pricing and how it stores or uses submitted images.")}</p>
+</dialog>
+<style>
+  .settings { padding: .35rem .8rem; background: #f7f4ea; color: #19241e; }
+  .fields, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .25rem .5rem; }
+  .actions { align-items: center; margin-top: .25rem; }
+  .help { margin-inline-start: auto; }
+  label { display: grid; gap: .1rem; flex: 1 1 7rem; min-width: 0; font-size: .8rem; }
+  input, select, button { box-sizing: border-box; height: 1.8rem; min-height: 1.8rem; font: inherit; font-size: .8rem; padding: 0 .4rem; }
+  input, select { width: 100%; min-width: 0; }
+  dialog { box-sizing: border-box; width: min(34rem, 94vw); max-height: 85vh; overflow: auto; padding: 1.2rem; color: #19241e; background: #f7f4ea; border: 1px solid #728477; }
+  dialog::backdrop { background: #101915b3; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  h2 { margin: 0; font-size: 1.2rem; }
+  h3 { margin: .9rem 0 .25rem; font-size: 1rem; }
+  ol { padding-inline-start: 1.5rem; }
+  li, p { margin: .3rem 0; line-height: 1.55; }
+  code { overflow-wrap: anywhere; }
+</style>

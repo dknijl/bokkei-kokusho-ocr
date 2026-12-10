@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>翻刻JSONフォーマット仕様 | 墨景</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f4ea; color: #19241e; font: 1.125rem/1.8 system-ui, sans-serif; }
+    main { max-width: 52rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 3rem) 4rem; }
+    header { border-bottom: 2px solid #315f53; padding-bottom: .75rem; }
+    h1, h2 { line-height: 1.4; }
+    h1 { margin: .5rem 0; font: bold clamp(1.75rem, 5vw, 2.5rem)/1.4 serif; }
+    h2 { margin: 2rem 0 .5rem; font-size: 1.45rem; }
+    a { color: #16574c; text-underline-offset: .2em; }
+    pre { padding: 1rem; background: #16251e; color: #f1f6ef; border-radius: .35rem; white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.65 ui-monospace, monospace; }
+    dt { margin-top: .8rem; font-weight: bold; }
+    dd { margin: .15rem 0 .65rem; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a href="./">墨景の画像ビューワーへ</a>
+    <h1>翻刻JSONフォーマット仕様</h1>
+    <p>画像のどの位置に、どの翻刻を表示するかを指定するファイルです。1コマにつき1つのJSONファイルを作り、その中に翻刻した行を読み順に並べます。</p>
+  </header>
+  <h2>記入例</h2>
+  <p>書誌ID 300025330 の1コマ目にある題名の例です。サンプルをダウンロードして画像ビューワーにドロップすると、題名の位置に翻刻が表示されます。</p>
+  <p><a href="./transcription-sample.json" download>サンプルJSONをダウンロード</a></p>
+  <pre><code>{
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/1",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "x": 1579,
+          "y": 552,
+          "width": 90,
+          "height": 1160,
+          "body": "落花情談春風日記四編"
+        }
+      ]
+    }
+  }
+}</code></pre>
+  <h2>資料とコマを指定する</h2>
+  <dl>
+    <dt><code>manifest</code></dt><dd>資料のIIIF ManifestのHTTPS URLを指定します。</dd>
+    <dt><code>canvaces.id</code></dt><dd>そのManifestに記載された、対象のコマのCanvas IDをそのまま書きます。キーの綴りは <code>canvaces</code> です。</dd>
+    <dt><code>canvaces.width</code> と <code>canvaces.height</code></dt><dd>座標を測った画像全体の幅と高さを、ピクセル単位の正の数で指定します。例の画像は横4064、縦2704ピクセルです。</dd>
+  </dl>
+  <h2>翻刻する範囲と本文を書く</h2>
+  <p><code>canvaces.annotations.items</code> に、行ごとの範囲と本文を入れます。複数行ある場合は、例の <code>{"x": …, "body": …}</code> にあたる部分を行ごとに書き、カンマで区切ります。翻刻がないコマには空の配列 <code>[]</code> を指定できます。</p>
+  <dl>
+    <dt><code>x</code> と <code>y</code></dt><dd>画像の左上を原点として、行を囲む長方形の左上までの距離を測ります。例では右へ1579ピクセル、下へ552ピクセルです。左端・上端はそれぞれ0です。</dd>
+    <dt><code>width</code> と <code>height</code></dt><dd>その長方形の幅と高さです。いずれも0より大きい数で、右端と下端が画像に収まるようにします。座標と寸法はすべて同じ画像のピクセル単位で指定します。</dd>
+    <dt><code>canvaces.ocrModel</code>（任意）</dt><dd>このコマを翻刻したモデル名です。同じコマの異なるモデルを取り込むと「表示モデル」で切り替えられます。同じモデルのJSONを再度読み込むと、そのモデルの結果を更新します。</dd>
+    <dt><code>apiModel</code>（任意）</dt><dd>独自AI APIでこの行を翻刻したモデルのIDです。例：<code>"apiModel": "deepseek-flash"</code>。</dd>
+    <dt><code>body</code></dt><dd>その範囲に表示する翻刻本文を文字列で書きます。空文字や空白だけの本文は読み込めません。</dd>
+  </dl>
+  <h2>画像ビューワーで開く</h2>
+  <p>保存したJSONを画像ビューワーにドロップするか、「Manifestを選ぶ」から「翻刻JSONを選択」を使います。同じ資料の複数コマをまとめて選択できます。ウェブで公開したJSONは、ブラウザから取得できるHTTPS URLを指定して開けます。</p>
+</main>
+</body>
+</html>

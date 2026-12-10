@@ -1,0 +1,176 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "3",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/3",
+    "label": "3",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0003.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 3080,
+          "y": 0,
+          "width": 34,
+          "height": 165,
+          "body": "二二十一日"
+        },
+        {
+          "id": 2,
+          "x": 2940,
+          "y": 0,
+          "width": 49,
+          "height": 96,
+          "body": "□□"
+        },
+        {
+          "id": 3,
+          "x": 2947,
+          "y": 531,
+          "width": 43,
+          "height": 160,
+          "body": "□の二"
+        },
+        {
+          "id": 4,
+          "x": 2948,
+          "y": 826,
+          "width": 44,
+          "height": 165,
+          "body": "○一〇"
+        },
+        {
+          "id": 5,
+          "x": 2951,
+          "y": 1146,
+          "width": 44,
+          "height": 104,
+          "body": "□の"
+        },
+        {
+          "id": 6,
+          "x": 3141,
+          "y": 1567,
+          "width": 35,
+          "height": 53,
+          "body": "一□"
+        },
+        {
+          "id": 7,
+          "x": 3140,
+          "y": 1693,
+          "width": 37,
+          "height": 56,
+          "body": "一"
+        },
+        {
+          "id": 8,
+          "x": 3142,
+          "y": 1823,
+          "width": 35,
+          "height": 52,
+          "body": "一"
+        },
+        {
+          "id": 9,
+          "x": 3038,
+          "y": 1481,
+          "width": 32,
+          "height": 417,
+          "body": "○一一一十四一一〇三〇・"
+        },
+        {
+          "id": 10,
+          "x": 2948,
+          "y": 1377,
+          "width": 47,
+          "height": 226,
+          "body": "九〇〇十一"
+        },
+        {
+          "id": 11,
+          "x": 2954,
+          "y": 1702,
+          "width": 44,
+          "height": 151,
+          "body": "しく十二"
+        },
+        {
+          "id": 12,
+          "x": 3050,
+          "y": 2124,
+          "width": 82,
+          "height": 292,
+          "body": "六〇"
+        },
+        {
+          "id": 13,
+          "x": 3011,
+          "y": 2122,
+          "width": 27,
+          "height": 293,
+          "body": "○コンの□□□"
+        },
+        {
+          "id": 14,
+          "x": 2954,
+          "y": 1978,
+          "width": 43,
+          "height": 190,
+          "body": "九〇〇一〇"
+        },
+        {
+          "id": 15,
+          "x": 807,
+          "y": 225,
+          "width": 84,
+          "height": 216,
+          "body": "落花"
+        },
+        {
+          "id": 16,
+          "x": 708,
+          "y": 234,
+          "width": 58,
+          "height": 200,
+          "body": "すつゝ西京"
+        },
+        {
+          "id": 17,
+          "x": 856,
+          "y": 480,
+          "width": 62,
+          "height": 60,
+          "body": "松"
+        },
+        {
+          "id": 18,
+          "x": 841,
+          "y": 698,
+          "width": 66,
+          "height": 281,
+          "body": "春浦著"
+        },
+        {
+          "id": 19,
+          "x": 684,
+          "y": 478,
+          "width": 203,
+          "height": 989,
+          "body": "春風日記四編"
+        },
+        {
+          "id": 20,
+          "x": 720,
+          "y": 1540,
+          "width": 111,
+          "height": 104,
+          "body": "上"
+        }
+      ]
+    }
+  }
+}

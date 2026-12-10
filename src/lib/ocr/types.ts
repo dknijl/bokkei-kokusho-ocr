@@ -52,6 +52,7 @@ export type OcrGenerationDiagnostics = {
 };
 
 export type OcrLine = OcrGenerationDiagnostics & {
+  apiModel?: string;
   text: string;
   rawKoji?: string;
   outputFormat?: 'plain' | 'koji';

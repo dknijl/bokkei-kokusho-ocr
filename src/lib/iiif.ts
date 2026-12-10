@@ -14,6 +14,8 @@ export type {
 } from "./ocr/types.ts";
 
 export type ViewerPage = {
+  ocrEdited?: boolean;
+  manualLineRegion?: OcrRegion;
   ocrIdentity?: import('./ocr/engine/types.ts').OcrExecutionIdentity;
   ocrEngineId?: import('./ocr/types.ts').OcrEngineId;
   ocrEngineLabel?: string;
@@ -133,6 +135,13 @@ export const manifestPresets: ManifestPreset[] = [
     detailEn: "Ledger · Yoshida family document",
     imageCount: 9,
     url: "https://kokusho.nijl.ac.jp/biblio/300138266/manifest",
+  },
+  {
+    title: "落花清談／春風日記　四編",
+    detail: "翻刻あり · 行ごとの座標付き",
+    detailEn: "Transcription available · line coordinates",
+    imageCount: 51,
+    url: "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
   },
 ];
 

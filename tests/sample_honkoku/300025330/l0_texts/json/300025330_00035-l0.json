@@ -1,0 +1,120 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "35",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/35",
+    "label": "35",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0035.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 3161,
+          "y": 431,
+          "width": 30,
+          "height": 191,
+          "body": "□□□"
+        },
+        {
+          "id": 2,
+          "x": 2197,
+          "y": 974,
+          "width": 38,
+          "height": 51,
+          "body": "□"
+        },
+        {
+          "id": 3,
+          "x": 1879,
+          "y": 812,
+          "width": 29,
+          "height": 100,
+          "body": "□□"
+        },
+        {
+          "id": 4,
+          "x": 1290,
+          "y": 1790,
+          "width": 28,
+          "height": 160,
+          "body": "となり"
+        },
+        {
+          "id": 5,
+          "x": 1230,
+          "y": 1787,
+          "width": 52,
+          "height": 264,
+          "body": "隣家の"
+        },
+        {
+          "id": 6,
+          "x": 1191,
+          "y": 1789,
+          "width": 29,
+          "height": 259,
+          "body": "いろいと"
+        },
+        {
+          "id": 7,
+          "x": 1155,
+          "y": 1894,
+          "width": 39,
+          "height": 70,
+          "body": "二木"
+        },
+        {
+          "id": 8,
+          "x": 1135,
+          "y": 1794,
+          "width": 51,
+          "height": 261,
+          "body": "色称小"
+        },
+        {
+          "id": 9,
+          "x": 1077,
+          "y": 1786,
+          "width": 34,
+          "height": 280,
+          "body": "つゆおもひ"
+        },
+        {
+          "id": 10,
+          "x": 1022,
+          "y": 1792,
+          "width": 47,
+          "height": 263,
+          "body": "露入思"
+        },
+        {
+          "id": 11,
+          "x": 976,
+          "y": 1889,
+          "width": 33,
+          "height": 76,
+          "body": "むき"
+        },
+        {
+          "id": 12,
+          "x": 923,
+          "y": 1794,
+          "width": 58,
+          "height": 266,
+          "body": "を告くぶ"
+        },
+        {
+          "id": 13,
+          "x": 910,
+          "y": 1786,
+          "width": 63,
+          "height": 60,
+          "body": "七日"
+        }
+      ]
+    }
+  }
+}

@@ -187,6 +187,9 @@ test("generated ZIP extracts UTF-8 text, empty pages, errors, and all canvas rec
   const f = fixture(4);
   f.rows[0] = { ...f.rows[0], status: "done", result: result("𠮷野の山") };
   f.rows[0].result!.lines[0].recognitionScore = 0.934;
+  f.rows[0].result!.lines[0].region = { x: 10, y: 20, width: 30, height: 40 };
+  f.rows[0].page.sourceWidth = 2000;
+  f.rows[0].page.sourceHeight = 6000;
   f.rows[1] = { ...f.rows[1], status: "no-text-detected", result: result("") };
   f.rows[2] = { ...f.rows[2], status: "failed", error: "HTTP 404" };
   const blob = await writeJobZip(f.job, new BlobWriter("application/zip"), f.store);
@@ -204,18 +207,25 @@ test("generated ZIP extracts UTF-8 text, empty pages, errors, and all canvas rec
   const csvRows = texts.get("index.csv")!.trimEnd().split("\n");
   assert.equal(csvRows[0], "number,label,canvasId,status,file,inThisArchive,ocrConfidencePercent,ocrEngineId,ocrEngineLabel,detectorRevision,recognizerRevision,modelManifestDigest,provider,confidenceKind");
   assert.deepEqual(csvRows.slice(1).map(row => row.split(",")[6]), ['"93"', '""', '""', '""']);
-  assert.deepEqual([...texts.keys()].sort(), ["errors/00003.txt", "index.csv", "texts/00001.txt", "texts/00002.txt"]);
-  const exactFit = await planZipParts(f.job, f.store, { bytes: 1024, entries: 4 });
+  assert.deepEqual([...texts.keys()].sort(), ["errors/00003.txt", "index.csv", "json/00001.json", "json/00002.json", "texts/00001.txt", "texts/00002.txt"]);
+  const document = JSON.parse(texts.get("json/00001.json")!);
+  assert.equal(document.manifest, f.job.manifestUrl);
+  assert.equal(document.canvaces.ocrModel, "NDL古典籍OCR-Lite");
+  assert.equal(document.canvaces.width, 2000);
+  assert.equal(document.canvaces.height, 6000);
+  assert.deepEqual(document.canvaces.annotations.items, [{ id: 1, x: 20, y: 60, width: 60, height: 120, body: "𠮷野の山" }]);
+  assert.deepEqual(JSON.parse(texts.get("json/00002.json")!).canvaces.annotations.items, []);
+  const exactFit = await planZipParts(f.job, f.store, { bytes: 4096, entries: 6 });
   assert.deepEqual(exactFit.map((part) => part.indices), [[0, 1, 2]]);
-  const parts = await planZipParts(f.job, f.store, { bytes: 1024, entries: 3 });
-  assert.deepEqual(parts.map((part) => part.indices), [[0, 1], [2]]);
+  const parts = await planZipParts(f.job, f.store, { bytes: 4096, entries: 4 });
+  assert.deepEqual(parts.map((part) => part.indices), [[0], [1, 2]]);
   for (const part of parts) {
     const split = await writeJobZip(f.job, new BlobWriter("application/zip"), f.store, part);
     assert.ok(split instanceof Blob);
     const archive = new ZipReader(new BlobReader(split));
     const files = await archive.getEntries();
-    assert.equal(files.length, part.indices.length + 1);
-    assert.ok(files.length <= 3);
+    assert.equal(files.length, 1 + part.indices.reduce((sum, index) => sum + (index === 2 ? 1 : 2), 0));
+    assert.ok(files.length <= 4);
     assert.ok(files.some(entry => entry.filename === "index.csv"));
     assert.ok(!files.some(entry => entry.filename === "run.json"));
     const indexEntry = files.find(entry => entry.filename === "index.csv")!;
@@ -304,4 +314,28 @@ test('Honkoku resumes the saved engine and refuses a replaced manifest before us
     assert.equal(calls, 1);
     assert.equal(f.saved().completed, 1);
   } finally { globalThis.fetch = fetcher; }
+});
+
+test("whole-book ZIP includes the viewer's corrected rows and original-image coordinates", async () => {
+  const f = fixture(1);
+  f.rows[0].status = "no-text-detected";
+  f.rows[0].result = result("");
+  const edited = { ...page(0), sourceWidth: 2000, sourceHeight: 4000, result: ["後", "ね"].map((text, i) => ({
+    text, readingOrder: i, detectionScore: 0, region: { x: 100 - i * 20, y: 10, width: 20, height: 50 },
+  })) };
+  const edits = new Map([[edited.canvasId, edited]]);
+  const [part] = await planZipParts(f.job, f.store, undefined, edits);
+  const blob = await writeJobZip(f.job, new BlobWriter("application/zip"), f.store, part, edits);
+  assert.ok(blob);
+  const reader = new ZipReader(new BlobReader(blob));
+  const files = new Map<string, string>();
+  for (const entry of await reader.getEntries()) if (!entry.directory) files.set(entry.filename, await entry.getData(new TextWriter()));
+  await reader.close();
+  assert.equal(files.get("texts/00001.txt"), "後\nね\n");
+  assert.deepEqual(JSON.parse(files.get("json/00001.json")!).canvaces.annotations.items, [
+    { id: 1, x: 200, y: 20, width: 40, height: 100, body: "後" },
+    { id: 2, x: 160, y: 20, width: 40, height: 100, body: "ね" },
+  ]);
+  assert.match(files.get("index.csv")!, /"done","texts\/00001.txt"/);
+  assert.equal(f.rows[0].result.lines.length, 0);
 });

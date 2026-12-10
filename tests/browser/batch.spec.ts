@@ -101,7 +101,7 @@ test("batch retains canvas order, failed/empty pages and downloads a real ZIP", 
   expect(texts.get("index.csv")).toContain("no-text-detected");
   expect(texts.get("index.csv")).toContain("unsupported");
   expect([...texts.keys()].sort()).toEqual([
-    "errors/00002.txt", "errors/00003.txt", "index.csv", "texts/00001.txt", "texts/00004.txt", "texts/00005.txt",
+    "errors/00002.txt", "errors/00003.txt", "index.csv", "json/00001.json", "json/00004.json", "json/00005.json", "texts/00001.txt", "texts/00004.txt", "texts/00005.txt",
   ]);
   expect(texts.get("index.csv")).not.toContain("pending");
   const csvRows = texts.get("index.csv")!.trimEnd().split("\n");

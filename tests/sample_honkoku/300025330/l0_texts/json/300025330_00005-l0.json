@@ -1,0 +1,144 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "5",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/5",
+    "label": "5",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0005.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 3049,
+          "y": 435,
+          "width": 156,
+          "height": 1821,
+          "body": "机に積る塵比ぢも。雪と観ふ"
+        },
+        {
+          "id": 2,
+          "x": 2852,
+          "y": 438,
+          "width": 149,
+          "height": 1815,
+          "body": "庭もせに。散るもみぢばの種々を。"
+        },
+        {
+          "id": 3,
+          "x": 2649,
+          "y": 451,
+          "width": 169,
+          "height": 1806,
+          "body": "四季の詠めと云ふなるべし。竹を"
+        },
+        {
+          "id": 4,
+          "x": 2565,
+          "y": 654,
+          "width": 46,
+          "height": 56,
+          "body": "ね"
+        },
+        {
+          "id": 5,
+          "x": 2439,
+          "y": 449,
+          "width": 157,
+          "height": 1812,
+          "body": "脚色として此巻も。四編に移る"
+        },
+        {
+          "id": 6,
+          "x": 2235,
+          "y": 448,
+          "width": 148,
+          "height": 1824,
+          "body": "人情世態。行路難しの金言を"
+        },
+        {
+          "id": 7,
+          "x": 2048,
+          "y": 453,
+          "width": 128,
+          "height": 1823,
+          "body": "まだ踏も見ぬ婦幼達に教へまつ"
+        },
+        {
+          "id": 8,
+          "x": 1747,
+          "y": 466,
+          "width": 145,
+          "height": 1826,
+          "body": "の舞老婆深切。偏者を愚痴"
+        },
+        {
+          "id": 9,
+          "x": 1565,
+          "y": 469,
+          "width": 118,
+          "height": 1826,
+          "body": "な。野翁なりと。必ず罵詈たまふ"
+        },
+        {
+          "id": 10,
+          "x": 1358,
+          "y": 473,
+          "width": 106,
+          "height": 992,
+          "body": "事勿れと。云爾"
+        },
+        {
+          "id": 11,
+          "x": 1021,
+          "y": 691,
+          "width": 98,
+          "height": 348,
+          "body": "□□□"
+        },
+        {
+          "id": 12,
+          "x": 1157,
+          "y": 525,
+          "width": 155,
+          "height": 1290,
+          "body": "明治十四年九月の初旬"
+        },
+        {
+          "id": 13,
+          "x": 989,
+          "y": 1091,
+          "width": 165,
+          "height": 1057,
+          "body": "春山人桜雨自題"
+        },
+        {
+          "id": 14,
+          "x": 940,
+          "y": 679,
+          "width": 62,
+          "height": 393,
+          "body": "□□□"
+        },
+        {
+          "id": 15,
+          "x": 883,
+          "y": 671,
+          "width": 58,
+          "height": 405,
+          "body": "□□□"
+        },
+        {
+          "id": 16,
+          "x": 833,
+          "y": 829,
+          "width": 52,
+          "height": 237,
+          "body": "□□□"
+        }
+      ]
+    }
+  }
+}

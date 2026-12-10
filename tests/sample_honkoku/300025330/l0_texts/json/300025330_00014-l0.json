@@ -1,0 +1,64 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "14",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/14",
+    "label": "14",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0014.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 3112,
+          "y": 503,
+          "width": 60,
+          "height": 274,
+          "body": "解よとは"
+        },
+        {
+          "id": 2,
+          "x": 3032,
+          "y": 515,
+          "width": 60,
+          "height": 247,
+          "body": "誰かめしへ"
+        },
+        {
+          "id": 3,
+          "x": 2962,
+          "y": 518,
+          "width": 46,
+          "height": 155,
+          "body": "ねと"
+        },
+        {
+          "id": 4,
+          "x": 2890,
+          "y": 556,
+          "width": 47,
+          "height": 205,
+          "body": "十一つの雪"
+        },
+        {
+          "id": 5,
+          "x": 2805,
+          "y": 624,
+          "width": 50,
+          "height": 150,
+          "body": "柳東"
+        },
+        {
+          "id": 6,
+          "x": 2106,
+          "y": 1899,
+          "width": 42,
+          "height": 65,
+          "body": "□"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "6",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/6",
+    "label": "6",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0006.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 2095,
+          "y": 598,
+          "width": 86,
+          "height": 222,
+          "body": "巻中"
+        },
+        {
+          "id": 2,
+          "x": 2011,
+          "y": 803,
+          "width": 60,
+          "height": 70,
+          "body": "の"
+        },
+        {
+          "id": 3,
+          "x": 1744,
+          "y": 597,
+          "width": 159,
+          "height": 175,
+          "body": "男"
+        },
+        {
+          "id": 4,
+          "x": 1661,
+          "y": 779,
+          "width": 81,
+          "height": 88,
+          "body": "児"
+        },
+        {
+          "id": 5,
+          "x": 1781,
+          "y": 945,
+          "width": 92,
+          "height": 208,
+          "body": "堤花"
+        },
+        {
+          "id": 6,
+          "x": 1789,
+          "y": 1312,
+          "width": 89,
+          "height": 273,
+          "body": "巻中"
+        },
+        {
+          "id": 7,
+          "x": 1646,
+          "y": 1314,
+          "width": 84,
+          "height": 275,
+          "body": "第一の"
+        },
+        {
+          "id": 8,
+          "x": 1402,
+          "y": 1373,
+          "width": 66,
+          "height": 46,
+          "body": "○"
+        },
+        {
+          "id": 9,
+          "x": 843,
+          "y": 1382,
+          "width": 129,
+          "height": 209,
+          "body": "婦"
+        },
+        {
+          "id": 10,
+          "x": 968,
+          "y": 1770,
+          "width": 82,
+          "height": 186,
+          "body": "小露"
+        }
+      ]
+    }
+  }
+}

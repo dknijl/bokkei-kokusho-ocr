@@ -7,14 +7,15 @@
   import { pinPageOcrRequest } from "./lib/ocr/engine/pin-request";
   import { BatchController, isResumableOcrJob, createOcrJob, latestOcrJob, indexedDbJobStore, type OcrJob } from "./lib/ocr/batch";
   import { executeOcrPage, supportsOcrWorker } from "./lib/ocr/worker-client";
-  import { chooseZipDestination, writeJobZip, planZipParts, downloadZipPart, type ZipPart } from "./lib/ocr/zip-export";
+  import { chooseZipDestination, writeJobZip, planZipParts, downloadZipPart, type ZipPart, type EditedPages } from "./lib/ocr/zip-export";
   import { OCR_PIPELINE_VERSION } from "./lib/ocr/benchmark";
   import { NDL_MODEL_REVISION, isNdlModelRevision } from "./lib/ocr/model-revision";
   import { batchProgress, type BatchPhase } from "./lib/ocr/batch-progress";
   import { t, type Locale } from "./lib/i18n";
 
-  let { manifest, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
+  let { manifest, includeAdjacent, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
     manifest: ViewerManifest;
+    includeAdjacent: boolean;
     engineId: OcrEngineId;
     options: NdlOcrOptions;
     currentCanvasId: string;
@@ -29,6 +30,7 @@
   let exporting = $state(false);
   let error = $state("");
   let progress = $state<PageOcrProgress | null>(null);
+  let exportEdits: EditedPages = new Map();
   let parts = $state<ZipPart[]>([]);
   let controller: BatchController | null = null;
   let restoreGeneration = 0;
@@ -64,9 +66,15 @@
     const index = manifest.pages.findIndex((page) => page.canvasId === canvas);
     if (index < 0) return;
     let cancelled = false;
-    void indexedDbJobStore.getPage(id, index).then((row) => {
-      if (!cancelled && row.page.canvasId === canvas && row.result) onPageResult(url, row.page, row.result);
-    }).catch(() => undefined);
+    for (const offset of includeAdjacent ? [0, -1, 1] : [0]) {
+      const targetIndex = index + offset;
+      const target = manifest.pages[targetIndex];
+      if (!target) continue;
+      const targetId = target.canvasId;
+      void indexedDbJobStore.getPage(id, targetIndex).then((row) => {
+        if (!cancelled && row.page.canvasId === targetId && row.result) onPageResult(url, row.page, row.result);
+      }).catch(() => undefined);
+    }
     return () => { cancelled = true; };
   });
 
@@ -105,29 +113,30 @@
   function pause() { pausing = true; controller?.pause(); }
   function cancel() { controller?.cancel(); }
   async function exportZip() {
-    if (!job || exporting || running) return;
+    if (!job || job.manifestUrl !== manifest.url || exporting || running) return;
     const snapshot = $state.snapshot(job);
     // Acquire the file handle inside this click before any asynchronous preparation.
     const destination = chooseZipDestination(snapshot);
+    exportEdits = new Map(manifest.pages.filter(page => page.ocrEdited).map(page => [page.canvasId, $state.snapshot(page)]));
     exporting = true; error = "";
     try {
       if (destination) {
         const handle = await destination;
         const stream = await handle.createWritable();
-        try { await writeJobZip(snapshot, stream); }
+        try { await writeJobZip(snapshot, stream, indexedDbJobStore, undefined, exportEdits); }
         catch (failure) { try { await stream.abort(); } catch {} throw failure; }
       } else {
-        parts = await planZipParts(snapshot);
-        if (parts.length === 1) { await downloadZipPart(snapshot, parts[0]); parts = []; }
+        parts = await planZipParts(snapshot, indexedDbJobStore, undefined, exportEdits);
+        if (parts.length === 1) { await downloadZipPart(snapshot, parts[0], undefined, exportEdits); parts = []; }
       }
     } catch (failure) {
       if (!(failure instanceof DOMException && failure.name === "AbortError")) error = String(failure);
     } finally { exporting = false; }
   }
   async function savePart(part: ZipPart, index: number) {
-    if (!job || exporting) return;
+    if (!job || job.manifestUrl !== manifest.url || exporting) return;
     exporting = true; error = "";
-    try { await downloadZipPart($state.snapshot(job), $state.snapshot(part), index); }
+    try { await downloadZipPart($state.snapshot(job), $state.snapshot(part), index, exportEdits); }
     catch (failure) { error = String(failure); }
     finally { exporting = false; }
   }
@@ -136,7 +145,6 @@
 </script>
 
 <section class="batch-ocr" aria-label={label("全コマOCR", "Manifest OCR")}>
-  {#if job}<p>{label("保存ジョブのモデル", "Saved job model")}: {job.identity?.engineLabel ?? 'NDL古典籍OCR-Lite'}</p>{/if}
   <div class="batch-actions">
     <button type="button" class="batch-start" disabled={transcriptionRestricted || running || singleRunning || exporting || !workerAvailable} onclick={() => void run(true)}>{label("全コマをOCR", "OCR all canvases")}</button>
     {#if running}
@@ -151,8 +159,9 @@
       {/if}
     {/if}
     {#if job && job.completed > 0}
-      <button type="button" class="batch-export" disabled={running || exporting} onclick={() => void exportZip()}>{exporting ? label("ZIPを生成中…", "Creating ZIP…") : label("処理済みをZIP保存", "Save processed canvases as ZIP")}</button>
+      <button type="button" class="batch-export" disabled={running || exporting} onclick={() => void exportZip()}>{exporting ? label("ZIPを生成中…", "Creating ZIP…") : label("全翻刻データをダウンロード(ZIP形式)", "Save processed canvases as ZIP")}</button>
     {/if}
+    {#if job}<span class="batch-model">{label("保存ジョブのモデル", "Saved job model")}: {job.identity?.engineLabel ?? 'NDL古典籍OCR-Lite'}</span>{/if}
   </div>
   {#if job && status}
     <div class="batch-status">
@@ -194,12 +203,13 @@
 </section>
 
 <style>
-  .batch-ocr { border-bottom: 1px solid #dedbd3; padding: 12px 16px; background: #f9f8f4; color: #342f29; font-size: 12px; }
-  .batch-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .batch-ocr { border-bottom: 1px solid #dedbd3; padding: 6px 12px; background: #f9f8f4; color: #342f29; font-size: 12px; }
+  .batch-actions { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
   button { border: 1px solid #cbc7bd; border-radius: 5px; padding: 7px 10px; background: white; color: #342f29; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   .batch-start { background: #343d32; color: white; border-color: #343d32; }
-  .batch-status { padding-top: 12px; }
+  .batch-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; }
+  .batch-model { margin-inline-start: auto; }
   .batch-summary, .batch-detail { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
   .batch-phase { font-weight: 700; }
   .batch-phase.complete { color: #245335; }
@@ -207,7 +217,7 @@
   .batch-percent { font-size: 15px; font-variant-numeric: tabular-nums; }
   .batch-title { overflow-wrap: anywhere; }
   .batch-detail { line-height: 1.6; }
-  progress { display: block; width: 100%; height: 9px; margin: 9px 0; accent-color: #485541; }
+  progress { display: block; flex: 0 1 6rem; max-width: 100%; height: 8px; margin: 0; accent-color: #485541; }
   .batch-note { color: #746b5e; margin: 8px 0 0; line-height: 1.5; }
   .batch-error { color: #942e24; overflow-wrap: anywhere; }
 </style>

@@ -1,4 +1,16 @@
 <script lang="ts">
+  import { transcriptionColumns } from "./lib/transcriptions/columns";
+  import { readTranscriptionJson } from "./lib/transcriptions/file";
+  import { isTranscription, parseTranscription, type TranscriptionPage } from "./lib/transcriptions/import";
+  import { mergeImportedPages, readImportedBooks, saveImportedPages, transcriptionStorageKey, type ImportedBooks } from "./lib/transcriptions/storage";
+  import HelpLink from "./HelpLink.svelte";
+  import CustomApiSettings from "./CustomApiSettings.svelte";
+  import { apiPresets, validEndpoint, type ApiConnection } from "./lib/ocr/custom-api";
+  import { mapRegion } from "./lib/ocr/transcription-output";
+  import OcrEditor from "./OcrEditor.svelte";
+  import { positionedLines } from "./lib/ocr/transcription-output";
+  import { downloadCanvasZip } from "./lib/ocr/zip-export";
+  import TranscriptionOverlay from "./TranscriptionOverlay.svelte";
   import { onMount, tick } from "svelte";
   import {
     initialManifest,
@@ -68,6 +80,7 @@ import {
   const selectedCanvasStorageKey = "bokkei-selected-canvas";
   const ocrTextSizeStorageKey = "bokkei-ocr-text-size";
   const serviceNoticeStorageKey = "bokkei-service-notice-accepted";
+  let noticeRestored = $state(false);
   let serviceNoticeVisible = $state(false);
   let serviceNoticeStorageFailed = $state(false);
   let serviceNoticeAgreeButton: HTMLButtonElement | null = $state(null);
@@ -76,10 +89,11 @@ import {
   const OCR_TEXT_SIZE_STEP = 1;
   const DEFAULT_OCR_TEXT_SIZE = 18;
   const MIN_ZOOM = 40;
-  const MAX_ZOOM = 200;
+  const MAX_ZOOM = 800;
   const ZOOM_STEP = 10;
 
-  let zoom = $state(82);
+  let zoom = $state(109);
+  let showTranscription = $state(true);
   let overlay = $state(false);
   let selectedLine = $state(1);
   let query = $state("");
@@ -101,14 +115,22 @@ import {
   let fullOcrProgress = $state<PageOcrProgress | null>(null);
   let fullOcrError = $state<unknown>(null);
   let ocrAbortController = $state<AbortController | null>(null);
-  let ocrTextExpanded = $state(false);
+  let imageViewport = $state<HTMLDivElement>(null!);
+  let textViewport = $state<HTMLDivElement>(null!);
+  let fullscreenElement = $state<Element | null>(null);
+
   let ocrResultFontSize = $state(DEFAULT_OCR_TEXT_SIZE);
   let ocrProfile: OcrProfile = $state("balanced");
   let ocrEngine: OcrEngineId = $state('ndl-parseq');
   const honkokuAvailable = canRunHonkoku();
   let modelDownloadBytes = $state<number | undefined>(undefined);
+  let customApi = $state(false);
+  let connection = $state<ApiConnection>({ endpoint: apiPresets[0].endpoint, model: apiPresets[0].model, key: "" });
   function changeOcrEngine(event: Event): void {
-    ocrEngine = normalizeOcrEngine((event.currentTarget as HTMLSelectElement).value, honkokuAvailable);
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    customApi = value === "custom-api";
+    if (customApi) return;
+    ocrEngine = normalizeOcrEngine(value, honkokuAvailable);
     disposeOcrWorker();
     modelDownloadBytes = undefined;
     try { localStorage.setItem('bokkei-ocr-engine', ocrEngine); } catch { /* Optional preference. */ }
@@ -118,11 +140,105 @@ import {
   let benchmarkMetrics = $state<OcrPageMetrics | null>(null);
 
   let page = $derived(manifest.pages[pageIndex]);
+  let transcriptionBook = $state.raw<Map<string, TranscriptionPage>>();
+  let importedBooks = $state.raw<ImportedBooks>(new Map());
+  let cacheMessage = $state<"cacheReadError" | "cacheWriteError" | "cacheClearError" | "cacheCleared" | null>(null);
+  let confirmingClear = $state(false);
+  $effect(() => { if (!pickerOpen) confirmingClear = false; });
+  let savedPageCount = $derived(Array.from(importedBooks.values()).reduce((sum, pages) => sum + pages.size, 0));
+  function restoreImports() {
+    try {
+      importedBooks = readImportedBooks(window.localStorage);
+      cacheMessage = null;
+    } catch {
+      cacheMessage = "cacheReadError";
+    }
+  }
+
+  async function updateImportStorage(action: () => void) {
+    if (navigator.locks) await navigator.locks.request(transcriptionStorageKey, action);
+    else action();
+  }
+
+  async function clearImports() {
+    confirmingClear = false;
+    try {
+      await updateImportStorage(() => {
+        window.localStorage.removeItem(transcriptionStorageKey);
+        importedBooks = new Map();
+        cacheMessage = "cacheCleared";
+      });
+    } catch {
+      cacheMessage = "cacheClearError";
+    }
+  }
+  let hasTranscriptionBook = $derived(manifest.recordId === "300025330" && manifest.licenseAllowsTranscription);
+  $effect(() => {
+    if (hasTranscriptionBook && !transcriptionBook) {
+      void import("./lib/transcriptions/sample-book").then(({ sampleBook }) => {
+        transcriptionBook = sampleBook;
+      });
+    }
+  });
+  let viewSelections = $state.raw(new Map<string, string>());
+  const viewKey = (canvasId: string) => JSON.stringify([manifest.url, canvasId]);
+  function selectView(canvasId: string, value: string) {
+    viewSelections = new Map(viewSelections).set(viewKey(canvasId), value);
+    selectedLine = 0;
+  }
+  function transcriptionFor(canvasId: string) {
+    if (!manifest.licenseAllowsTranscription) return undefined;
+    const variants = importedBooks.get(manifest.url)?.get(canvasId);
+    const view = viewSelections.get(viewKey(canvasId));
+    return (view?.startsWith("json:") ? variants?.get(view.slice(5)) : undefined)
+      ?? variants?.values().next().value ?? (hasTranscriptionBook ? transcriptionBook?.get(canvasId) : undefined);
+  }
+  const variants = $derived(importedBooks.get(manifest.url)?.get(page.canvasId));
+  const hasLive = $derived(Boolean(page.result.length || page.ocrEdited));
+  const showImported = $derived(Boolean(variants?.size) && !(hasLive && viewSelections.get(viewKey(page.canvasId)) === "live"));
+
+  function hasReadablePage(index: number) {
+    const target = manifest.pages[index];
+    if (!target || !manifest.licenseAllowsTranscription) return false;
+    if (importedBooks.get(manifest.url)?.get(target.canvasId)?.size && viewSelections.get(viewKey(target.canvasId)) !== "live") return Boolean(transcriptionFor(target.canvasId)?.lines.length);
+    if (target.result.length || target.ocrEdited) return target.result.some(line => line.text.trim());
+    return Boolean(transcriptionFor(target.canvasId)?.lines.length);
+  }
+
+  let editorMode = $state<"order" | "region" | null>(null);
+  let canvasTranscription = $derived(transcriptionFor(page.canvasId));
+  let apiInitialLines = $derived((showImported || !hasLive) && canvasTranscription
+    ? canvasTranscription.lines.map(line => ({ text: line.body, apiModel: line.apiModel, detectionScore: 0, region: mapRegion(line, canvasTranscription!, page) }))
+    : page.result);
+  let importedLines = $derived(hasLive && !showImported ? [] : canvasTranscription?.lines ?? []);
+  let preferOcrOverlay = $state(false);
+  let ocrCanvas = $derived({ width: page.width, height: page.height, lines: positionedLines(page.result, page, page) });
+  let overlayCanvas = $derived(showImported ? canvasTranscription : variants?.size && hasLive ? ocrCanvas : (ocrCanvas.lines.length || page.ocrEdited) && (preferOcrOverlay || !canvasTranscription?.lines.length) ? ocrCanvas : canvasTranscription);
+  let importedColumns = $derived(transcriptionColumns(importedLines));
+  let displayedLineCount = $derived(showImported ? importedLines.length : page.result.length || importedLines.length);
+  let transcriptionLabel = $derived(t(locale, "showTranscriptionOverlay"));
   const viewerDebug = createViewerDebug(() => ({
     manifestUrl: manifest.url,
     pageIndex,
     canvasId: manifest.pages[pageIndex]?.canvasId,
   }));
+  const apiLabel = $derived(locale === "ja" ? "独自AI API" : "Custom AI API");
+  const apiOcrAction = $derived(locale === "ja" ? "範囲を選んでAI OCR" : "Run AI OCR on regions");
+  const apiOcrHint = $derived(locale === "ja" ? "接続先とモデルを設定し、「範囲を選んでAI OCR」を押してください。" : "Set the endpoint and model, then choose “Run AI OCR on regions”.");
+  const apiDescription = $derived(locale === "ja" ? "選択した範囲の画像を設定したAPIに送って翻刻します。" : "Transcribe selected image regions using your configured API.");
+  function applyTranscriptionEdits(lines: ViewerPage["result"]) {
+    const apiModels = [...new Set(lines.flatMap(line => line.apiModel ? [line.apiModel] : []))];
+    if (apiModels.length) {
+      page.ocrEngine = apiModels.join(", ");
+      page.ocrProvider = apiLabel;
+    }
+    selectView(page.canvasId, "live");
+    page.result = lines;
+    page.ocrEdited = true;
+    preferOcrOverlay = true;
+    selectedLine = 0;
+    showTranscription = true;
+  }
   let generationResult = $derived(page.ocrIdentity?.engineId === 'honkoku-v19' || page.result.some(isAutoregressiveLine));
   let average = $derived(generationResult ? generationAverageScore(page.result) : recognitionAveragePercent(page.result));
   let detectionAverage = $derived(
@@ -131,7 +247,7 @@ import {
       : 0,
   );
   let ocrRegions = $derived(
-    page.width && page.height
+    !showImported && page.width && page.height
       ? page.result.flatMap((line, index) => line.region ? [{ ...line.region, index }] : [])
       : [],
   );
@@ -142,7 +258,7 @@ import {
   let manifestAttribution = $derived(localizedText(manifest.attributionTranslations, locale) || manifest.attribution);
   let licenseRestricted = $derived(!manifest.licenseAllowsTranscription);
   let pageLabel = $derived(localizedText(page.labelTranslations, locale) || page.label);
-  let selectedOcrText = $derived(page.result[selectedLine]?.text ?? "");
+  let selectedOcrText = $derived(importedLines[selectedLine]?.body ?? page.result[selectedLine]?.text ?? "");
   let variantNeedle = $derived(query.trim() || (variantBrowseAll ? "" : selectedOcrText));
   let variantMatches = $derived(findItaijiEntries(variantNeedle));
   let visibleVariantMatches = $derived(variantMatches.slice(0, variantVisibleLimit));
@@ -355,13 +471,14 @@ import {
       viewerPathFromManifestUrl(nextManifestUrl, nextPageIndex + 1),
     );
     const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (currentPath !== nextPath) window.history.pushState(null, "", nextPath);
+    if (currentPath !== nextPath) window.history.pushState({ manifestUrl: nextManifestUrl }, "", nextPath);
+    else window.history.replaceState({ manifestUrl: nextManifestUrl }, "", nextPath);
   }
 
   function syncCanvasPath(index: number): void {
     const nextPath = preserveDebugQuery(viewerPathFromManifestUrl(manifest.url, index + 1));
     const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (currentPath !== nextPath) window.history.replaceState(null, "", nextPath);
+    if (currentPath !== nextPath) window.history.replaceState({ manifestUrl: manifest.url }, "", nextPath);
   }
 
   function setSelectedPage(index: number, syncHistory = true): void {
@@ -378,6 +495,7 @@ import {
   }
 
   function selectPage(index: number) {
+    editorMode = null;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(index);
@@ -389,12 +507,14 @@ import {
     viewerDebug.log("page-selected", { reason: "thumbnail" });
   }
 
-  function movePage(delta: number) {
+  function movePage(delta: number, pane: typeof narrowPane = "viewer") {
     const nextIndex = Math.min(manifest.pages.length - 1, Math.max(0, pageIndex + delta));
     if (nextIndex === pageIndex) return;
+    editorMode = null;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(nextIndex);
+    narrowPane = pane;
     selectedLine = 0;
     overlay = false;
     variantBrowseAll = false;
@@ -422,6 +542,7 @@ import {
   }
 
   function restoreCanvas(canvasNumber?: number): void {
+    editorMode = null;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(resolveInitialPageIndex({
@@ -439,7 +560,10 @@ import {
   function loadManifestFromLocation(forceLoad = false) {
     const route = parseViewerLocation(window.location);
     if (route.isRoot) {
-      if (forceLoad) void loadManifest(initialManifest.url, false, true, route.canvasNumber);
+      const savedManifest = window.history.state?.manifestUrl;
+      if (typeof savedManifest === "string" && savedManifest.startsWith("https://")) {
+        void loadManifest(savedManifest, false, true, route.canvasNumber);
+      } else if (forceLoad) void loadManifest(initialManifest.url, false, true, route.canvasNumber);
       return;
     }
 
@@ -463,39 +587,90 @@ import {
     loadManifestFromLocation();
   }
 
+  function fileDrag(event: DragEvent) {
+    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  }
+
+  function dropTranscriptions(event: DragEvent) {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    void loadManifest(files, true, true);
+  }
+
+  async function fetchJson(url: string) {
+    if (new URL(url).protocol !== "https:") throw new LocalizedError("errorHttpsManifest");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      if (!response.ok) throw new LocalizedError("errorManifestHttp", { status: response.status });
+      return await response.json();
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  let loadSequence = 0;
   async function loadManifest(
-    urlValue: string,
+    source: string | File[],
     syncRoute = true,
     revealError = false,
     routeCanvasNumber?: number,
   ) {
-    const normalized = urlValue.trim();
+    const sequence = ++loadSequence;
+    const normalized = typeof source === "string" ? source.trim() : source.map(file => file.name).join(", ");
     const previousManifestUrl = manifest.url;
     const previousCanvasId = hasLoadedManifest
       ? manifest.pages[pageIndex]?.canvasId ?? selectedCanvasId
       : undefined;
     loadError = null;
     resetFullOcrState();
-    manifestUrl = normalized;
+    if (typeof source === "string") manifestUrl = normalized;
     viewerDebug.log("manifest-load-start", { url: normalized });
 
     try {
-      const parsedUrl = new URL(normalized);
-      if (parsedUrl.protocol !== "https:") throw new LocalizedError("errorHttpsManifest");
-
       loadingUrl = normalized;
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 15000);
-      let response: Response;
-      try {
-        response = await fetch(normalized, { signal: controller.signal, cache: "no-store" });
-      } finally {
-        window.clearTimeout(timeout);
+      const raw = typeof source === "string" ? await fetchJson(normalized) : undefined;
+      const pages = typeof source === "string"
+        ? (isTranscription(raw) ? [parseTranscription(raw)] : [])
+        : await Promise.all(source.map(async file => {
+          try {
+            const raw = await readTranscriptionJson(file);
+            return parseTranscription(raw);
+          } catch (error) {
+            throw new LocalizedError(error instanceof LocalizedError ? "invalidTranscriptionFile" : "unreadableJsonFile", { name: file.name });
+          }
+        }));
+      const owner = pages[0]?.manifestUrl;
+      if (pages.length && (!owner || new URL(owner).protocol !== "https:")) throw new LocalizedError("errorHttpsManifest");
+      if (pages.some(item => item.manifestUrl !== owner)) throw new LocalizedError("differentTranscriptionBooks");
+      const nextManifest = owner
+        ? (hasLoadedManifest && owner === manifest.url ? manifest : parseManifest(await fetchJson(owner), owner, locale))
+        : parseManifest(raw, normalized, locale);
+      if (sequence !== loadSequence) return;
+      if (pages.length) {
+        if (!nextManifest.licenseAllowsTranscription) throw new LocalizedError("licenseRestricted");
+        const indices = new Map(nextManifest.pages.map((item, index) => [item.canvasId, index]));
+        if (pages.some(item => !indices.has(item.canvasId))) throw new LocalizedError("unknownTranscriptionCanvas");
+        try {
+          await updateImportStorage(() => {
+            if (sequence !== loadSequence) return;
+            importedBooks = saveImportedPages(window.localStorage, nextManifest.url, pages);
+            cacheMessage = null;
+          });
+        } catch {
+          if (sequence !== loadSequence) return;
+          importedBooks = mergeImportedPages(importedBooks, nextManifest.url, pages);
+          cacheMessage = "cacheWriteError";
+        }
+        if (sequence !== loadSequence) return;
+        routeCanvasNumber = indices.get(pages[0].canvasId)! + 1;
+        for (const item of pages) selectView(item.canvasId, "json:" + (item.page.ocrModel ?? ""));
+        preferOcrOverlay = false;
+        showTranscription = true;
+        panelTab = "text";
       }
-      if (!response.ok) throw new LocalizedError("errorManifestHttp", { status: response.status });
-
-      const raw = (await response.json()) as Record<string, unknown>;
-      const nextManifest = parseManifest(raw, normalized, locale);
       const sameManifest = nextManifest.url === previousManifestUrl;
       const restoredIndex = resolveInitialPageIndex({
         pages: nextManifest.pages,
@@ -503,6 +678,7 @@ import {
         previousCanvasId: sameManifest ? previousCanvasId : undefined,
         storedCanvasId: storedCanvasIdFor(nextManifest.url),
       });
+      editorMode = null;
       manifest = nextManifest;
       manifestUrl = nextManifest.url;
       pageIndex = restoredIndex;
@@ -526,6 +702,7 @@ import {
         restoredPageIndex: restoredIndex,
       });
     } catch (error) {
+      if (sequence !== loadSequence) return;
       loadError = error instanceof Error && error.name === "AbortError"
         ? new LocalizedError("errorManifestTimeout")
         : error instanceof Error
@@ -538,14 +715,22 @@ import {
         error: loadError instanceof Error ? loadError.message : String(loadError),
       });
     } finally {
-      if (loadingUrl === normalized) loadingUrl = "";
+      if (sequence === loadSequence) loadingUrl = "";
     }
   }
 
   onMount(() => {
+    const syncFullscreen = () => { fullscreenElement = document.fullscreenElement; };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    restoreImports();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === transcriptionStorageKey || event.key === null) restoreImports();
+    };
+    window.addEventListener("storage", onStorage);
     restoreOcrResultFontSize();
     try { ocrEngine = normalizeOcrEngine(localStorage.getItem('bokkei-ocr-engine'), honkokuAvailable); } catch { /* Use NDL by default. */ }
     restoreServiceNotice();
+    noticeRestored = true;
     try {
       const storedLocale = window.localStorage.getItem("bokkei-locale");
       if (isLocale(storedLocale)) locale = storedLocale;
@@ -575,6 +760,8 @@ import {
     loadManifestFromLocation(true);
 
     return () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("beforeunload", handleBeforeUnload);
@@ -584,8 +771,8 @@ import {
 
   function handleWindowKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
-      if (ocrTextExpanded) {
-        ocrTextExpanded = false;
+      if (fullscreenElement) {
+        if (!document.fullscreenElement) fullscreenElement = null;
         return;
       }
       pickerOpen = false;
@@ -593,12 +780,17 @@ import {
     }
   }
 
-  function openOcrTextExpanded() {
-    ocrTextExpanded = true;
-  }
-
-  function closeOcrTextExpanded() {
-    ocrTextExpanded = false;
+  async function toggleFullscreen(element: HTMLElement) {
+    if (fullscreenElement === element && !document.fullscreenElement) {
+      fullscreenElement = null;
+      return;
+    }
+    try {
+      if (document.fullscreenElement === element) await document.exitFullscreen();
+      else await element.requestFullscreen();
+    } catch {
+      fullscreenElement = document.fullscreenElement ?? element;
+    }
   }
 
   function relativePoint(event: PointerEvent) {
@@ -727,6 +919,8 @@ import {
         }
 
         if (manifest.pages[pageIndex]?.canvasId === targetCanvasId) {
+          selectView(targetCanvasId, "live");
+          preferOcrOverlay = true;
           selectedLine = 0;
           overlay = true;
           variantBrowseAll = false;
@@ -860,7 +1054,48 @@ import {
   }
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} onpopstate={handlePopState} />
+{#snippet overlaySource()}
+  {#if variants?.size && (variants.size > 1 || hasLive)}
+    <label class="ocr-profile-control"><span>{locale === "ja" ? "表示モデル" : "Display model"}</span>
+      <select aria-label={locale === "ja" ? "表示する翻刻モデル" : "Transcription model to display"} value={showImported ? "json:" + (canvasTranscription?.ocrModel ?? "") : "live"}
+        onchange={e => selectView(page.canvasId, e.currentTarget.value)}>
+        {#each [...variants.keys()] as model (model)}
+          <option value={"json:" + model}>{model || (locale === "ja" ? "モデル不明（JSON）" : "Unknown model (JSON)")}</option>
+        {/each}
+        {#if hasLive}<option value="live">{page.ocrEngine} ({locale === "ja" ? "作業中" : "current result"})</option>{/if}
+      </select>
+    </label>
+  {:else if !variants?.size && canvasTranscription?.lines.length && (ocrCanvas.lines.length || page.ocrEdited)}
+    <select class="transcription-source-select" bind:value={preferOcrOverlay} aria-label={locale === "ja" ? "画像に重ねる翻刻の種類" : "Transcription overlay source"}>
+      <option value={true}>{locale === "ja" ? "資料のAI翻刻" : "AI transcription of the source"}</option>
+      <option value={false}>{locale === "ja" ? "OCR翻刻JSON" : "OCR transcription JSON"}</option>
+    </select>
+  {/if}
+{/snippet}
+
+{#snippet fullscreenPaging(pane: "viewer" | "ocr")}
+  {@const previous = t(locale, "goToPreviousCanvas")}
+  {@const next = t(locale, "goToNextCanvas")}
+  <nav class="fullscreen-paging" aria-label={t(locale, "transcriptionPaging")}>
+    <span aria-live="polite">{pageIndex + 1}/{manifest.pages.length}</span>
+    <button type="button" aria-label={previous} title={previous} disabled={!hasReadablePage(pageIndex - 1)} onclick={() => movePage(-1, pane)}>↑</button>
+    <button type="button" aria-label={next} title={next} disabled={!hasReadablePage(pageIndex + 1)} onclick={() => movePage(1, pane)}>↓</button>
+  </nav>
+{/snippet}
+
+{#snippet fullscreenButton(element: HTMLElement, label: string)}
+  {@const active = !!element && fullscreenElement === element}
+  <button type="button" class="fullscreen-button" aria-pressed={active}
+    aria-label={active ? t(locale, "exitFullscreen") : label}
+    title={active ? t(locale, "exitFullscreen") : label}
+    onclick={() => toggleFullscreen(element)}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={active ? "M4 9h5V4m6 0v5h5m0 6h-5v5M9 20v-5H4" : "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"} />
+    </svg>
+  </button>
+{/snippet}
+
+<svelte:window ondragover={fileDrag} ondrop={dropTranscriptions} onkeydown={handleWindowKeydown} onpopstate={handlePopState} />
 
 {#snippet ocrFontSizeControl(inputId: string)}
   <div class="ocr-font-size-control" role="group" aria-label={t(locale, "ocrTextSize")}>
@@ -894,7 +1129,7 @@ import {
 {/snippet}
 
 {#snippet ocrResultList()}
-  {#if page.result.length}
+  {#if !showImported && page.result.length}
     {#each page.result as line, index (`${line.text}-${index}`)}
       {@const scoreSummary = lineScoreSummary(line)}
       {@const lowConfidence = lineIsLowConfidence(line)}
@@ -907,16 +1142,28 @@ import {
       >
         <span>{line.text || t(locale, "unreadable")}</span>
         <small class:low={lowConfidence} title={scoreSummary} aria-label={scoreSummary}>
+          {#if line.apiModel}<span>{line.apiModel}</span>{:else}
           {#if lowConfidence}<span>{locale === "ja" ? "要確認" : "Review needed"}</span>{/if}
           <span>{isAutoregressiveLine(line) ? t(locale, 'generationShort') : t(locale, 'recognitionShort')} {isAutoregressiveLine(line) ? generationScoreText(generationScore(line)) : scorePercent(line.recognitionScore)}</span>
           <span>{t(locale, "detectionShort")} {scorePercent(line.detectionScore)}</span>
+          {/if}
         </small>
+      </button>
+    {/each}
+  {:else if importedLines.length}
+    {#each importedColumns as { line, index, notes } (index)}
+      <button type="button" lang="ja" class="imported-column" class:active={selectedLine === index}
+        class:match={Boolean(query && (line.body.includes(query) || notes.some(note => note.line.body.includes(query))))}
+        data-line-index={index} onclick={() => selectOcrLine(index)}>
+        <span class="imported-body">{line.body}{#each notes as note (note.line)}
+          <span class="side-note" style:top={`${note.offset * 100}%`}>{note.line.body}</span>
+        {/each}</span>
       </button>
     {/each}
   {:else if licenseRestricted}
     <div class="ocr-empty license-restricted"><strong>{t(locale, "licenseRestricted")}</strong></div>
   {:else}
-    <div class="ocr-empty"><strong>{page.ocrEngine ? (locale === "ja" ? "文字行が検出されませんでした" : "No text lines detected") : t(locale, "ocrNotRun")}</strong>{#if !page.ocrEngine}<span>{t(locale, "runOcrInstruction")}</span>{/if}</div>
+    <div class="ocr-empty"><strong>{page.ocrEngine ? (locale === "ja" ? "文字行が検出されませんでした" : "No text lines detected") : t(locale, "ocrNotRun")}</strong>{#if !page.ocrEngine}<span>{customApi ? apiOcrHint : t(locale, "runOcrInstruction")}</span>{/if}</div>
   {/if}
 {/snippet}
 
@@ -934,12 +1181,13 @@ import {
     </div>
 
     <div class="top-actions">
+      <HelpLink {locale} ready={noticeRestored && !serviceNoticeVisible} />
       <div class="language-switch" role="group" aria-label={t(locale, "languageSelector")}>
         <button type="button" class:active={locale === "ja"} onclick={() => setLocale("ja")} aria-pressed={locale === "ja"}>{t(locale, "japanese")}</button>
         <button type="button" class:active={locale === "en"} onclick={() => setLocale("en")} aria-pressed={locale === "en"}>EN</button>
       </div>
       <button type="button" class="manifest-button" onclick={() => (pickerOpen = true)}><span>{t(locale, "material")}</span> {t(locale, "chooseManifest")}</button>
-      <span class="ocr-backend-state"><i></i> {t(locale, "ocrBackend")}</span>
+      <span class="ocr-backend-state"><i></i> {customApi ? "OCR · API" : t(locale, "ocrBackend")}</span>
     </div>
   </header>
 
@@ -973,7 +1221,7 @@ import {
         onclick={() => (narrowPane = "ocr")}
       >
         {t(locale, "recognitionResult")}
-        {#if page.result.length}<span>{page.result.length}</span>{/if}
+        {#if displayedLineCount}<span>{displayedLineCount}</span>{/if}
       </button>
     </nav>
 
@@ -984,6 +1232,12 @@ import {
             <button type="button" class:active={viewMode === "original"} onclick={() => (viewMode = "original")}>{t(locale, "originalImage")}</button>
             <button type="button" class:active={viewMode === "contrast"} onclick={() => (viewMode = "contrast")}>{t(locale, "inkEnhanced")}</button>
           </div>
+          {#if overlayCanvas?.lines.length || canvasTranscription?.lines.length}
+            <button type="button" class="crop-mode-button" class:active={showTranscription}
+              id="transcription-toggle" aria-pressed={showTranscription}
+              onclick={() => (showTranscription = !showTranscription)}>{transcriptionLabel}</button>
+          {/if}
+          {@render overlaySource()}
           <label class:disabled={!ocrRegions.length} class="overlay-toggle">
             <input id="ocr-overlay" name="ocr-overlay" type="checkbox" bind:checked={overlay} disabled={!ocrRegions.length} />
             <span></span>{ocrRegions.length ? t(locale, "ocrRegions", { count: ocrRegions.length }) : t(locale, "noOcrCoordinates")}
@@ -991,13 +1245,15 @@ import {
           <button type="button" class:active={metomMode} class="crop-mode-button" onclick={openMetomPanel}>{t(locale, "selectCharacter")}</button>
           <label class="ocr-profile-control" for="ocr-engine">
             <span>{t(locale, 'ocrEngine')}</span>
-            <select id="ocr-engine" value={ocrEngine} onchange={changeOcrEngine} disabled={fullOcrRunning || batchRunning}
-              title={t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkokuDetail' : 'ocrEngineNdlDetail')}>
-              {#each OCR_ENGINES as engine}
+            <select id="ocr-engine" value={customApi ? "custom-api" : ocrEngine} onchange={changeOcrEngine} disabled={fullOcrRunning || batchRunning}
+              title={customApi ? (locale === "ja" ? "独自AI API" : "Custom AI API") : t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkokuDetail' : 'ocrEngineNdlDetail')}>
+              {#each OCR_ENGINES as engine (engine.id)}
                 <option value={engine.id} disabled={engine.id === 'honkoku-v19' && !honkokuAvailable}>{t(locale, engine.labelKey)}</option>
               {/each}
+              <option value="custom-api">{locale === "ja" ? "独自AI API" : "Custom AI API"}</option>
             </select>
           </label>
+          {#if !customApi}
           {#if !honkokuAvailable}<small class="ocr-engine-unavailable">{t(locale, 'ocrEngineUnavailable')}</small>{/if}
           <label class="ocr-profile-control" for="ocr-profile">
             <span>{t(locale, "ocrProfile")}</span>
@@ -1014,8 +1270,12 @@ import {
               <option value="off">{locale === "ja" ? "なし" : "Off"}</option>
             </select>
           </label>
+          {/if}
           <section class:running={fullOcrRunning} class="toolbar-ocr-action" aria-label={t(locale, "autoOcr")}>
-            {#if fullOcrRunning}
+            {#if customApi}
+              <button type="button" class="toolbar-ocr-button run-full-ocr" title={apiOcrHint} disabled={!validEndpoint(connection.endpoint) || !connection.model.trim() || !page.image}
+                onclick={() => (editorMode = "region")}>{apiOcrAction}</button>
+            {:else if fullOcrRunning}
               <button
                 type="button"
                 class="toolbar-ocr-button cancel-ocr is-loading"
@@ -1030,6 +1290,13 @@ import {
               <button type="button" class="toolbar-ocr-button run-full-ocr" disabled={batchRunning || page.ocrAvailability === "unsupported"} onclick={() => void runFullPageOcr()}>{page.ocrEngine ? t(locale, "rerunPage") : t(locale, "runPage")}</button>
             {/if}
           </section>
+          {#if page.ocrEngine}
+            <div class="ocr-edit-actions">
+              <button type="button" class="crop-mode-button" disabled={batchRunning || fullOcrRunning || !page.result.length} onclick={() => (editorMode = "order")}>{locale === "ja" ? "翻刻箇所の順番を変更" : "Change transcription order"}</button>
+              <button type="button" class="crop-mode-button" disabled={batchRunning || fullOcrRunning || !page.image || (customApi && (!validEndpoint(connection.endpoint) || !connection.model.trim()))} onclick={() => (editorMode = "region")}>{locale === "ja" ? "範囲を選んで追加OCR" : "Recognize a missing line"}</button>
+              <button type="button" class="crop-mode-button" disabled={fullOcrRunning} onclick={() => downloadCanvasZip(manifest.url, manifest.recordId, $state.snapshot(page), pageIndex).catch(error => { fullOcrError = error; })}>{locale === "ja" ? "このコマの翻刻を保存（TXT・JSON）" : "Download this page (TXT and JSON)"}</button>
+            </div>
+          {/if}
           <div class="zoom-control">
             <button type="button" onclick={() => adjustZoom(-ZOOM_STEP)} disabled={zoom <= MIN_ZOOM} aria-label={t(locale, "zoomOut")}>−</button>
             <input id="viewer-zoom" name="zoom" aria-label={t(locale, "zoomLevel")} type="range" min={MIN_ZOOM} max={MAX_ZOOM} step="1" bind:value={zoom} />
@@ -1038,23 +1305,45 @@ import {
           </div>
         </div>
 
-        <BatchOcr {manifest} engineId={ocrEngine} options={activeOcrOptions()} currentCanvasId={page.canvasId} singleRunning={fullOcrRunning} {locale}
+        {#if customApi}
+          <CustomApiSettings bind:config={connection} {locale} />
+        {:else}
+        <BatchOcr includeAdjacent={!!fullscreenElement} {manifest} engineId={ocrEngine} options={activeOcrOptions()} currentCanvasId={page.canvasId} singleRunning={fullOcrRunning} {locale}
           onBusy={(value) => { batchRunning = value; }}
           onPageResult={(url, sourcePage, result) => {
-            if (url !== manifest.url || page.canvasId !== sourcePage.canvasId || page.imageServiceId !== sourcePage.imageServiceId
-              || (page.sourceImage || page.image) !== (sourcePage.sourceImage || sourcePage.image)) return;
+            if (url !== manifest.url) return;
+            const target = manifest.pages.find(item => item.canvasId === sourcePage.canvasId);
+            if (!target || target.imageServiceId !== sourcePage.imageServiceId ||
+              (target.sourceImage || target.image) !== (sourcePage.sourceImage || sourcePage.image)) return;
+            if (target.ocrEdited || (target.canvasId !== page.canvasId && target.ocrEngine)) return;
             applyOcrResult({ manifest, targetManifestUrl: url, targetCanvasId: sourcePage.canvasId, result });
-            overlay = result.lines.length > 0;
+            if (target.canvasId === page.canvasId) overlay = result.lines.length > 0;
           }} />
+        {/if}
       {/if}
-      <div class="canvas-wrap">
-        <div class:contrast={viewMode === "contrast"} class="manuscript" style:width={`${zoom}%`}>
+      <div class="image-viewport" class:screen-filling={!!imageViewport && fullscreenElement === imageViewport} bind:this={imageViewport}>
+        {#if page.image}
+          <div class="image-fullscreen-controls">
+            {#if fullscreenElement === imageViewport}{@render fullscreenPaging("viewer")}{/if}
+            {#if fullscreenElement === imageViewport && (overlayCanvas?.lines.length || canvasTranscription?.lines.length)}
+              <button type="button" class="fullscreen-overlay-toggle" aria-pressed={showTranscription}
+                onclick={() => (showTranscription = !showTranscription)}>{transcriptionLabel}</button>
+            {/if}
+            {#if fullscreenElement === imageViewport}{@render overlaySource()}{/if}
+            {@render fullscreenButton(imageViewport, t(locale, "expandImage"))}
+          </div>
+        {/if}
+      <div class="canvas-wrap" style:--image-ratio={page.width / page.height}>
+        <div class:contrast={viewMode === "contrast"} class="manuscript" style:--image-scale={zoom / 100}>
           {#key page.image}
             {#if page.image}<img src={page.image} alt={t(locale, "imageAlt", { title: manifestTitle, label: pageLabel })} />
             {:else if licenseRestricted}<p class="ocr-empty license-restricted">{t(locale, "licenseRestricted")}</p>
             {:else}<p class="ocr-empty">{locale === "ja" ? "このコマの画像構成はOCRに未対応です。元の番号を保持しています。" : "This canvas is unsupported for OCR. Its original number is preserved."}</p>{/if}
           {/key}
-          {#if overlay && ocrRegions.length}
+          {#if overlayCanvas?.lines.length && page.image && showTranscription}
+            <TranscriptionOverlay canvas={overlayCanvas} label={locale === "ja" ? "翻刻" : "Transcription"} />
+          {/if}
+          {#if overlay && !showImported && ocrRegions.length}
             <div class="ocr-boxes" aria-label={t(locale, "detectedRegions")}>
               {#each ocrRegions as region (region.index)}
                 <button
@@ -1094,6 +1383,8 @@ import {
         </div>
       </div>
 
+      </div>
+
       {#if !licenseRestricted}
         <div class="page-controls">
           <button type="button" onclick={() => movePage(-1)} disabled={pageIndex === 0}>{t(locale, "previous")}</button>
@@ -1106,6 +1397,7 @@ import {
     <aside class="text-panel">
       <div class="panel-head">
         <div><span class="eyebrow">{t(locale, "recognitionResult")}</span><h1>{t(locale, "ocrHeading")}</h1></div>
+        {#if !showImported && !importedLines.length}
         <div class="score-summary">
           <div class="confidence-ring"
             title={generationResult ? t(locale, 'generationScoreHelp') : t(locale, 'recognitionScore')}
@@ -1116,10 +1408,12 @@ import {
           </div>
           <small>{t(locale, "detectionScore")} {detectionAverage}%</small>
         </div>
+        {/if}
       </div>
 
       <label class="search-field" for="recognition-search"><span>⌕</span><input id="recognition-search" name="query" type="search" placeholder={panelTab === "variants" ? t(locale, "searchVariants") : t(locale, "searchRecognition")} bind:value={query} /><kbd>⌘ K</kbd></label>
 
+      {#if cacheMessage === "cacheWriteError"}<p class="full-ocr-error panel-ocr-error" role="alert">{t(locale, cacheMessage)}</p>{/if}
       {#if fullOcrError}<div class="full-ocr-error panel-ocr-error" role="alert">{localizeError(fullOcrError, locale, "errorOcrGeneric")}</div>{/if}
 
       <div class="panel-tabs three" role="tablist">
@@ -1130,23 +1424,22 @@ import {
 
       {#if panelTab === "text"}
         <div class="transcription" aria-label={t(locale, "transcriptionResult")}>
-          <div class="reading-order"><span>{t(locale, "readingOrder")}</span><span>{ocrRegions.length ? t(locale, "canvasCoordinates") : t(locale, "noCoordinateData")}</span></div>
+          <div class="text-viewport" class:screen-filling={!!textViewport && fullscreenElement === textViewport} bind:this={textViewport}>
+          <div class="reading-order"><span>{t(locale, "readingOrder")}</span><span>{importedLines.length ? t(locale, "importedTranscription") : ocrRegions.length ? t(locale, "canvasCoordinates") : t(locale, "noCoordinateData")}</span></div>
+          {#if fullscreenElement === textViewport}{@render overlaySource()}{@render fullscreenPaging("ocr")}{/if}
           {@render ocrFontSizeControl("ocr-font-size")}
-          <div class="vertical-text" style={ocrTextStyle} aria-hidden={ocrTextExpanded ? "true" : undefined}>
-            {#if page.result.length}
-              <button
-                type="button"
-                class="ocr-expand-button"
-                onclick={openOcrTextExpanded}
-                aria-label={t(locale, "expandOcrText")}
-                title={t(locale, "expandOcrText")}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
-              </button>
-            {/if}
-            {#if !ocrTextExpanded}{@render ocrResultList()}{/if}
+          {#if displayedLineCount}
+            <div class="text-fullscreen-control">
+              {@render fullscreenButton(textViewport, t(locale, "expandOcrText"))}
+            </div>
+          {/if}
+          {#key page.canvasId}
+          <div class="vertical-text" style={ocrTextStyle}>
+            {@render ocrResultList()}
           </div>
-          <p class="demo-note">{page.ocrEngine ? t(locale, generationResult ? "ocrGenerationConfidenceNote" : "ocrConfidenceNote", { engine: page.ocrEngine, provider: page.ocrProvider ?? "" }) : t(locale, "ocrDeviceDescription")}</p>
+          {/key}
+          </div>
+          <p class="demo-note">{customApi || page.result.some(line => line.apiModel) ? apiDescription : page.ocrEngine ? t(locale, generationResult ? "ocrGenerationConfidenceNote" : "ocrConfidenceNote", { engine: page.ocrEngine, provider: page.ocrProvider ?? "" }) : t(locale, "ocrDeviceDescription")}</p>
           {#if page.result.length && viewerDebug.enabled}
             <div class="benchmark-export" aria-label={t(locale, "benchmarkExport")}>
               <span>{t(locale, "benchmarkExport")}</span>
@@ -1243,15 +1536,15 @@ import {
       </div>
 
       <div class="analysis-card">
-        <div class="analysis-title"><span>{t(locale, "recognitionConditions")}</span><strong>{countLabel(locale, page.result.length, "line")}</strong></div>
+        <div class="analysis-title"><span>{t(locale, "recognitionConditions")}</span><strong>{countLabel(locale, displayedLineCount, "line")}</strong></div>
         <dl>
-          <div><dt>{t(locale, "ocrModel")}</dt><dd>{page.ocrEngine ?? t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkoku' : 'ocrEngineNdl')}</dd></div>
+          <div><dt>{t(locale, "ocrModel")}</dt><dd>{(showImported ? canvasTranscription?.ocrModel ?? (locale === "ja" ? "モデル不明" : "Unknown model") : page.ocrEngine) ?? (customApi ? connection.model || apiLabel : t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkoku' : 'ocrEngineNdl'))}</dd></div>
           <div><dt>{t(locale, "iiifInput")}</dt><dd>Canvas / Image Service</dd></div>
           <div><dt>{t(locale, "ocrOutput")}</dt><dd>{t(locale, "coordinateText")}</dd></div>
         </dl>
         <div class="ocr-model-summary">
-          <p class="ocr-model-detail">{t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkokuDetail' : 'ocrEngineNdlDetail')}</p>
-          {#if ocrEngine === 'honkoku-v19' && modelDownloadBytes}
+          <p class="ocr-model-detail">{customApi ? apiDescription : t(locale, ocrEngine === 'honkoku-v19' ? 'ocrEngineHonkokuDetail' : 'ocrEngineNdlDetail')}</p>
+          {#if !customApi && ocrEngine === 'honkoku-v19' && modelDownloadBytes}
             <p class="ocr-model-download">{locale === 'ja' ? 'モデル一覧の合計（全実行方式）' : 'Manifest total (all providers)'}: {Math.ceil(modelDownloadBytes / 1048576)} MiB</p>
           {/if}
         </div>
@@ -1295,29 +1588,13 @@ import {
     </div>
   {/if}
 
-  {#if ocrTextExpanded}
-    <div
-      class="ocr-text-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, "transcriptionResult")}
-      tabindex="-1"
-      onmousedown={(event) => { if (event.currentTarget === event.target) closeOcrTextExpanded(); }}
-    >
-      <section class="ocr-text-dialog">
-        <header class="ocr-text-dialog-head">
-          <div><span class="eyebrow">{t(locale, "recognitionResult")}</span><strong>{t(locale, "transcription")}</strong></div>
-          <button class="ocr-text-close-button" type="button" onclick={closeOcrTextExpanded} aria-label={t(locale, "close")}>×</button>
-        </header>
-        <div class="ocr-text-dialog-body">
-          <div class="reading-order"><span>{t(locale, "readingOrder")}</span><span>{ocrRegions.length ? t(locale, "canvasCoordinates") : t(locale, "noCoordinateData")}</span></div>
-          {@render ocrFontSizeControl("ocr-font-size-expanded")}
-          <div class="vertical-text expanded" style={ocrTextStyle}>{@render ocrResultList()}</div>
-        </div>
-      </section>
-    </div>
+  {#if editorMode && !licenseRestricted}
+    {#key page.canvasId}
+      <OcrEditor {page} {locale} mode={editorMode} api={customApi && editorMode === "region" ? connection : undefined}
+        initialLines={customApi && editorMode === "region" ? apiInitialLines : page.result} onClose={() => (editorMode = null)}
+        onSave={applyTranscriptionEdits} />
+    {/key}
   {/if}
-
   {#if pickerOpen}
     <div class="manifest-backdrop" role="presentation" onmousedown={(event) => { if (event.currentTarget === event.target) pickerOpen = false; }}>
       <div class="manifest-dialog" role="dialog" aria-modal="true" aria-labelledby="manifest-title">
@@ -1347,6 +1624,28 @@ import {
             <p>{t(locale, "manifestApiDescription")}</p>
             {#if loadError}<div class="manifest-error" role="alert">{localizeError(loadError, locale, "errorManifestGeneric")}</div>{/if}
             <button class="load-button" type="submit" disabled={Boolean(loadingUrl)}>{loadingUrl ? t(locale, "loadingManifest") : t(locale, "openManifest")}</button>
+            <label for="transcription-files">{t(locale, "transcriptionFiles")}</label>
+            <p id="transcription-drop-hint">{t(locale, "transcriptionDropHint")}</p>
+            <input aria-describedby="transcription-drop-hint" id="transcription-files" type="file" multiple accept=".json,.textClipping,application/json"
+              onchange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length) void loadManifest(files, true, true);
+              }} />
+            <p class="format-link"><a href={`${import.meta.env.BASE_URL}transcription-format.html`} target="_blank" rel="noopener">{t(locale, "transcriptionFormatLink")}</a></p>
+            <fieldset class="transcription-storage">
+              <legend>{t(locale, "transcriptionStorage")}</legend>
+              <p>{t(locale, "importedPageCount", { count: savedPageCount })}</p>
+              {#if confirmingClear}
+                <p>{t(locale, "confirmClearImports")}</p>
+                <button type="button" onclick={clearImports}>{t(locale, "confirmDeletion")}</button>
+                <button type="button" onclick={() => (confirmingClear = false)}>{t(locale, "cancelDeletion")}</button>
+              {:else}
+                <button type="button" disabled={Boolean(loadingUrl) || (!savedPageCount && !cacheMessage?.endsWith("Error"))}
+                  onclick={() => (confirmingClear = true)}>{t(locale, "clearImports")}</button>
+              {/if}
+              {#if cacheMessage}<p role="status">{t(locale, cacheMessage)}</p>{/if}
+            </fieldset>
           </form>
         </div>
 
