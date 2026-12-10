@@ -23,7 +23,7 @@
     "test:honkoku-line-smoke": "node scripts/test-honkoku-smoke.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/node": "26.6.11",
     "@typescript/native": "npm:typescript@^7.0.2",
