@@ -2,7 +2,7 @@
 
 古典籍の画像をブラウザで閲覧し、OCRで文字を読み取るアプリです。
 
-NDL及びみんなで翻刻のAI OCRモデルを利用しております。
+NDL及びみんなで翻刻のAI OCRモデルを利用しております。外部AI APIも追加で利用可能です(キーはブラウザのローカルストレージ上に暗号化されて保管されます)。
 
 <img width="560" alt="bokkei image" src="https://github.com/user-attachments/assets/8af73d65-e74f-46d7-9690-2dd7d01c01cb" />
 
@@ -18,11 +18,15 @@ https://bokkei-kokusho-ocr.vercel.app/ocr/
 
 ページOCRは端末内で処理します。一文字OCR（Metom）は選択領域の公開画像URLをCODHへ送信します。
 
+> **詳しくは[ヘルプ](https://bokkei-kokusho-ocr.vercel.app/ocr/help.html)を参照してください**
+
 ## 開発
 
 Node.js 24以降が必要です。
 
 ```sh
+git clone git@github.com:dknijl/bokkei-kokusho-ocr.git
+cd bokkei-kokusho-ocr
 npm ci
 npm run dev
 ```
