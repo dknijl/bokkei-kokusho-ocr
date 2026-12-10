@@ -339,3 +339,17 @@ test("whole-book ZIP includes the viewer's corrected rows and original-image coo
   assert.match(files.get("index.csv")!, /"done","texts\/00001.txt"/);
   assert.equal(f.rows[0].result.lines.length, 0);
 });
+
+test("custom API batches save every canvas with the external model and no local recognizer cache", async () => {
+  const { job, rows, dependencies } = fixture(2);
+  const external = { ...identity, engineId: "custom-api" as const, engineLabel: "vision-test", recognizerRevision: "vision-test", apiEndpoint: "https://example.test/v1/chat/completions" };
+  job.identity = external;
+  job.modelRevision = external.recognizerRevision;
+  job.request = { ...job.request, engineId: external.engineId, expectedIdentity: external };
+  const completed = await new BatchController().run(job, {
+    ...dependencies, prepare: async () => { throw new Error("unexpected local cache lookup"); },
+    recognize: async page => ({ ...result(page.label), identity: external, revision: external.recognizerRevision }),
+  });
+  assert.equal(completed.completed, 2);
+  assert.deepEqual(rows.map(row => row.result?.lines[0].text), ["コマ1", "コマ2"]);
+});

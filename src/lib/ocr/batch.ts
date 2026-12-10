@@ -129,7 +129,7 @@ export async function prepareOcrCache(page: ViewerPage, manifestUrl: string, req
   return { page: prepared, key: buildOcrCacheKeyForPage(prepared, manifestUrl, ndlModelRevision(options.modelRevision), OCR_PIPELINE_VERSION, options, request.expectedIdentity) };
 }
 
-export type BatchRecognizer = (page: ViewerPage, request: PinnedPageOcrRequest, progress: (value: PageOcrProgress) => void, signal?: AbortSignal) => Promise<PageOcrResult>;
+export type BatchRecognizer = (page: ViewerPage, request: PinnedPageOcrRequest, progress: (value: PageOcrProgress) => void, signal: AbortSignal) => Promise<PageOcrResult>;
 
 export class BatchController {
   private controller = new AbortController();
@@ -168,20 +168,27 @@ export class BatchController {
           next = { ...row, status: "unsupported", error: row.page.unsupportedReason };
         } else {
           try {
-            const prepared = await (dependencies.prepare ?? prepareOcrCache)(row.page, job.manifestUrl, job.request, this.controller.signal);
-            const cached = await (dependencies.readCache ?? readOcrCache)(prepared.key);
-            abortCheck(this.controller.signal);
-            const result = cached ? resultFromOcrCache(cached)
-              : await dependencies.recognize(prepared.page, job.request, notify, this.controller.signal);
-            abortCheck(this.controller.signal);
-            assertResultIdentity(result, job.request);
-            const originalWidth = row.page.sourceWidth || result.imageWidth;
-            const originalHeight = row.page.sourceHeight || result.imageHeight;
-            prepared.page.sourceWidth = result.imageWidth;
-            prepared.page.sourceHeight = result.imageHeight;
-            const key = buildOcrCacheKeyForPage(prepared.page, job.manifestUrl, job.modelRevision, job.pipelineVersion, job.options, job.identity);
-            cache = cacheEntryFromResult(key, prepared.page, job.manifestUrl, result);
-            next = { ...row, page: { ...prepared.page, sourceWidth: originalWidth, sourceHeight: originalHeight }, status: result.lines.length ? "done" : "no-text-detected", result, error: undefined };
+            if (job.request.engineId === "custom-api") {
+              const result = await dependencies.recognize(row.page, job.request, notify, this.signal);
+              abortCheck(this.signal);
+              assertResultIdentity(result, job.request);
+              next = { ...row, status: result.lines.length ? "done" : "no-text-detected", result, error: undefined };
+            } else {
+              const prepared = await (dependencies.prepare ?? prepareOcrCache)(row.page, job.manifestUrl, job.request, this.controller.signal);
+              const cached = await (dependencies.readCache ?? readOcrCache)(prepared.key);
+              abortCheck(this.controller.signal);
+              const result = cached ? resultFromOcrCache(cached)
+                : await dependencies.recognize(prepared.page, job.request, notify, this.controller.signal);
+              abortCheck(this.controller.signal);
+              assertResultIdentity(result, job.request);
+              const originalWidth = row.page.sourceWidth || result.imageWidth;
+              const originalHeight = row.page.sourceHeight || result.imageHeight;
+              prepared.page.sourceWidth = result.imageWidth;
+              prepared.page.sourceHeight = result.imageHeight;
+              const key = buildOcrCacheKeyForPage(prepared.page, job.manifestUrl, job.modelRevision, job.pipelineVersion, job.options, job.identity);
+              cache = cacheEntryFromResult(key, prepared.page, job.manifestUrl, result);
+              next = { ...row, page: { ...prepared.page, sourceWidth: originalWidth, sourceHeight: originalHeight }, status: result.lines.length ? "done" : "no-text-detected", result, error: undefined };
+            }
           } catch (error) {
             abortCheck(this.controller.signal);
             if (!(error instanceof OcrFailure) || !["image", "unsupported"].includes(error.kind)) throw error;

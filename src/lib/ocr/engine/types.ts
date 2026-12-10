@@ -3,7 +3,8 @@ import type { NdlOcrOptions } from '../profiles.ts';
 import type { NdlOcrProgress } from '../../ndl-ocr.ts';
 
 export type OcrExecutionIdentity = {
-  engineId: OcrEngineId;
+  engineId: OcrEngineId | "custom-api";
+  apiEndpoint?: string;
   engineLabel: string;
   detectorRevision: string;
   recognizerRevision: string;
@@ -19,7 +20,8 @@ export type PageOcrRequest = {
   modelManifestUrl?: string;
 };
 
-export type PinnedPageOcrRequest = PageOcrRequest & {
+export type PinnedPageOcrRequest = Omit<PageOcrRequest, "engineId"> & {
+  engineId: OcrExecutionIdentity["engineId"];
   schemaVersion: 1;
   modelDownloadBytes?: number;
   expectedIdentity: OcrExecutionIdentity;

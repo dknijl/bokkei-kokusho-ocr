@@ -17,7 +17,8 @@ export type ViewerPage = {
   ocrEdited?: boolean;
   manualLineRegion?: OcrRegion;
   ocrIdentity?: import('./ocr/engine/types.ts').OcrExecutionIdentity;
-  ocrEngineId?: import('./ocr/types.ts').OcrEngineId;
+  ocrEngineId?: import("./ocr/engine/types.ts").OcrExecutionIdentity["engineId"];
+  ocrBatchJobId?: string;
   ocrEngineLabel?: string;
   ocrDetectorRevision?: string;
   ocrRecognizerRevision?: string;

@@ -10,8 +10,10 @@
   import { mapRegion, orderedEdits } from "./lib/ocr/transcription-output";
   import { DEFAULT_NDL_OCR_OPTIONS } from "./lib/ocr/profiles";
 
-  let { page, locale, mode, api, initialLines, onSave, onClose }: {
+  let { page, locale, mode, api, engineId, options, initialLines, onSave, onClose }: {
     page: ViewerPage; locale: Locale; mode: "order" | "region";
+    engineId: import("./lib/ocr/types").OcrEngineId;
+    options: import("./lib/ocr/profiles").NdlOcrOptions;
     api?: ApiConnection; initialLines?: OcrLine[];
     onSave: (lines: OcrLine[]) => void; onClose: () => void;
   } = $props();
@@ -50,6 +52,8 @@
   let dialog: HTMLDialogElement;
   let selection = $state<OcrRegion | null>(null);
   let pending = $state<{ id: number; region: OcrRegion }[]>([]);
+  let zoom = $state(100);
+  let pan = $state(false);
   let nextRegionId = 1;
   let anchor: { x: number; y: number; pointer: number } | null = null;
   let running = $state(false);
@@ -59,6 +63,33 @@
   let controller: AbortController | undefined;
   onMount(() => dialog.showModal());
   onDestroy(() => controller?.abort());
+
+  function dragScroll(viewport: HTMLElement) {
+    let grip: { pointer: number; x: number; y: number; left: number; top: number } | null = null;
+    function begin(event: PointerEvent) {
+      if (!pan || event.pointerType !== "mouse" || event.button !== 0) return;
+      event.preventDefault();
+      viewport.setPointerCapture(event.pointerId);
+      grip = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+      viewport.classList.add("dragging");
+    }
+    function move(event: PointerEvent) {
+      if (grip?.pointer !== event.pointerId) return;
+      viewport.scrollLeft = grip.left + grip.x - event.clientX;
+      viewport.scrollTop = grip.top + grip.y - event.clientY;
+    }
+    function end(event: PointerEvent) {
+      if (grip?.pointer !== event.pointerId) return;
+      grip = null;
+      viewport.classList.remove("dragging");
+    }
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    viewport.addEventListener("pointerdown", begin, options);
+    viewport.addEventListener("pointermove", move, options);
+    viewport.addEventListener("lostpointercapture", end, options);
+    return { destroy: () => controller.abort() };
+  }
 
   function point(event: PointerEvent) {
     const rect = (event.currentTarget as Element).getBoundingClientRect();
@@ -143,8 +174,8 @@
     controller = abort;
     running = true; progress = 0; message = "";
     try {
-      const request = api ? null : await pinPageOcrRequest({ engineId: page.ocrEngineId ?? "ndl-parseq",
-        options: $state.snapshot(page.ocrOptions ?? DEFAULT_NDL_OCR_OPTIONS) }, abort.signal);
+      const request = api ? null : await pinPageOcrRequest({ engineId,
+        options: $state.snapshot(options) }, abort.signal);
       const source = $state.snapshot(page);
       for (const [index, { id, region, row }] of batch.entries()) {
         let line: OcrLine | undefined;
@@ -158,8 +189,9 @@
         }
         if (abort.signal.aborted) return;
         if (!line) {
-          throw new Error(tr(`範囲${id}の文字を読み取れませんでした。再実行するか、範囲を削除して選び直してください。`,
-            `No text recognized in region ${id}. Retry, or remove it and select it again.`));
+          const number = row?.order ?? pending.findIndex(item => item.id === id) + 1;
+          throw new Error(tr(`範囲${number}の文字を読み取れませんでした。再実行するか、範囲を削除して選び直してください。`,
+            `No text recognized in region ${number}. Retry, or remove it and select it again.`));
         }
         if (row) {
           row.line = { ...line, id: row.line.id, region };
@@ -184,39 +216,49 @@
     {#if api}<small>{api.model} · {new URL(api.endpoint).host}</small>{/if}
     <div class="header-actions">
       {#if mode === "region"}
-        <button type="button" disabled={running} onclick={detectRegions}>{detecting ? tr(`検出中 ${progress}%`, `Detecting ${progress}%`) : tr("文字行の範囲を自動検出", "Detect text regions")}</button>
-        <button type="button" disabled={running || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? `OCR ${progress}%` : tr("選択範囲をOCR", "Recognize selected regions")}</button>
+        <button class="ocr-action" type="button" aria-busy={detecting} disabled={running} onclick={detectRegions}>{detecting ? tr(`検出中 ${progress}%`, `Detecting ${progress}%`) : tr("文字行の範囲を自動検出", "Detect text regions")}</button>
+        <button class="ocr-action" type="button" aria-busy={running && !detecting} disabled={running || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? tr(`OCR実行中 ${progress}%`, `Recognizing ${progress}%`) : tr("選択範囲をOCR", "Recognize selected regions")}</button>
       {/if}
-      <button type="button" disabled={running || (api && !apiRead) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
-      <button type="button" onclick={() => dialog.close()}>{tr("閉じる", "Close")}</button>
+      <button class="ocr-action" type="button" disabled={running || (api && !apiRead) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
+      <button class="menu-button" type="button" onclick={() => dialog.close()}>{tr("閉じる", "Close")}</button>
     </div>
     {#if orderError}<p class="order-error" role="alert">{orderError}</p>{/if}
   </header>
   <div class="edit-body">
     <section>
       <p>{mode === "region" ? tr("自動検出するか、画像をドラッグして行を追加してください。不要な枠を削除してから「選択範囲をOCR」を押します。", "Detect text regions or drag to add a line. Remove unwanted boxes, then choose “Recognize selected regions”.") : tr("枠の番号と画像を見比べて、右の一覧で読み順を指定してください。", "Use the numbered regions to set the reading order in the list.")}</p>
-      <div class="page-image">
+      {#if mode === "region"}
+        <div class="zoom-tools">
+          <label>{tr("画像倍率", "Image zoom")} <input type="range" min="25" max="400" step="5" bind:value={zoom} /></label>
+          <output>{zoom}%</output>
+          <button class="menu-button" type="button" onclick={() => zoom = 100}>{tr("幅に合わせる", "Fit width")}</button>
+          <button class="menu-button" type="button" aria-pressed={pan} onclick={() => pan = !pan}>{tr("スクロールモード", "Scroll mode")}</button>
+        </div>
+      {/if}
+      <div class:viewport={mode === "region"} class:pan use:dragScroll>
+      <div class="page-image" style:width={zoom + "%"}>
         <img src={page.image} alt={tr("編集するコマ", "Canvas being edited")} draggable="false" />
         {#each rows as row, index (index)}
           {#if row.line.region}<span class="box" style={boxStyle(row.line.region)}><b>{row.order ?? "?"}</b></span>{/if}
         {/each}
         {#if mode === "region"}
-          <button class="select-region" type="button" aria-label={tr("OCRする1行の領域を選択", "Select the line region")}
+          {#if !pan}<button class="select-region" type="button" aria-label={tr("OCRする1行の領域を選択", "Select the line region")}
             onpointerdown={start} onpointermove={drag} onpointerup={finish}
-            onpointercancel={() => { anchor = null; selection = null; }}></button>
-          {#each pending as item (item.id)}
-            <span class="box selected" style={boxStyle(item.region)}><b>{tr(`範囲${item.id}`, `Region ${item.id}`)}</b></span>
+            onpointercancel={() => { anchor = null; selection = null; }}></button>{/if}
+          {#each pending as item, index (item.id)}
+            <span class="box selected" style={boxStyle(item.region)}><b>{tr(`範囲${index + 1}`, `Region ${index + 1}`)}</b></span>
           {/each}
           {#if selection}<span class="box selected" style={boxStyle(selection)}></span>{/if}
         {/if}
+      </div>
       </div>
     </section>
     <section class="order-list">
       {#if mode === "region"}
         {#if pending.length}
           <div class="pending-list">
-            {#each pending as item (item.id)}
-              <button type="button" disabled={running} onclick={() => removeRegion(item.id)}>{tr(`範囲${item.id}を削除`, `Remove region ${item.id}`)}</button>
+            {#each pending as item, index (item.id)}
+              <button class="menu-button" type="button" disabled={running} onclick={() => removeRegion(item.id)}>{tr(`範囲${index + 1}を削除`, `Remove region ${index + 1}`)}</button>
             {/each}
           </div>
         {/if}
@@ -226,14 +268,16 @@
         <label><input type="checkbox" disabled={running} checked={rows.every(row => !row.line.region || row.checked)}
           onchange={e => { for (const row of rows) row.checked = !!row.line.region && e.currentTarget.checked; }} />{tr("既存の範囲をすべて選択", "Select all existing regions")}</label>
       {/if}
-      <p>{tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
+      {#if rows.some(row => row.line.text.trim())}
+        <p>{tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
+      {/if}
       {#each rows as row, index (index)}
         <div class="line-edit">
           {#if api && row.line.region}<input type="checkbox" bind:checked={row.checked} disabled={running} aria-label={tr(`範囲${row.order}をAPIで読み取る`, `Recognize region ${row.order} with API`)} />{/if}
           <label><input type="number" min="1" step="1" oninput={() => (orderError = "")} bind:value={row.order}
           aria-label={tr(`「${row.line.text}」の読み順`, `Reading order for ${row.line.text}`)} />
           <span>{row.line.text || tr("判読不能", "Unreadable")}</span></label>
-          <button type="button" disabled={running} onclick={() => removeLine(index)}
+          <button class="menu-button" type="button" disabled={running} onclick={() => removeLine(index)}
             aria-label={tr(`「${row.line.text}」の枠と翻刻を削除`, `Delete region and transcription for “${row.line.text}”`)}>{tr("削除", "Delete")}</button>
         </div>
       {/each}
@@ -247,10 +291,14 @@
   header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem; background: inherit; }
   header { border-bottom: 1px solid #b9c0b6; }
   h2 { font-size: 1.2rem; margin: 0; }
-  button, input { font: inherit; }
-  button { padding: .55rem .85rem; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
+  input { font: inherit; }
   .edit-body { display: grid; grid-template-columns: minmax(0,2fr) minmax(16rem,1fr); gap: 1rem; padding: 0 1rem; }
+  .zoom-tools, .zoom-tools label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .zoom-tools { margin-bottom: .5rem; }
+  .zoom-tools input { accent-color: var(--cyan-deep); }
+  .viewport { max-height: 62dvh; overflow: auto; }
+  .viewport.pan { cursor: grab; user-select: none; }
+  .viewport.pan:global(.dragging) { cursor: grabbing; }
   .page-image { position: relative; margin-bottom: .7rem; }
   img { display: block; width: 100%; }
   .box, .select-region { position: absolute; }
@@ -266,6 +314,16 @@
   .order-error { flex-basis: 100%; margin: 0; color: #902d20; }
   .box.selected b { background: #913517; }
   .pending-list { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+  .header-actions button[aria-busy="true"] { opacity: 1; }
+  .header-actions button[aria-busy="true"]::before {
+    content: ""; display: inline-block; width: .85em; height: .85em; margin-inline-end: .5em;
+    vertical-align: -.1em; border: 2px solid currentColor; border-inline-end-color: transparent;
+    border-radius: 50%; animation: ocr-spin .85s linear infinite;
+  }
+  @keyframes ocr-spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) {
+    .header-actions button[aria-busy="true"]::before { animation: none; }
+  }
   .header-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
   @media (max-width: 700px) { .edit-body { grid-template-columns: minmax(0,1fr); } .order-list { max-height: 30dvh; } }
 </style>

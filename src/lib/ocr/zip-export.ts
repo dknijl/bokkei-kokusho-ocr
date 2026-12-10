@@ -1,6 +1,7 @@
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { transcriptionFiles } from "./transcription-output.ts";
-import type { ViewerPage } from "../iiif.ts";
+import type { TranscriptionPage } from "../transcriptions/import.ts";
+import type { ViewerManifest, ViewerPage } from "../iiif.ts";
 import { indexedDbJobStore, type JobStore, type OcrJob, type OcrJobPage } from "./batch.ts";
 
 export const ZIP_TEXT_LIMIT = 64 * 1024 * 1024;
@@ -120,6 +121,28 @@ export async function downloadCanvasZip(manifestUrl: string, recordId: string, p
     await writer.add(file.name, new TextReader(file.text));
   }
   downloadBlob(await writer.close(), `${recordId}-${number}-ocr.zip`);
+}
+
+export async function downloadModelArchive(manifest: ViewerManifest, canvases: Map<string, Map<string, TranscriptionPage>>, onlyCanvas?: string) {
+  const writer = new ZipWriter(new BlobWriter("application/zip"), { useWebWorkers: false });
+  for (const [index, page] of manifest.pages.entries()) {
+    if (onlyCanvas && page.canvasId !== onlyCanvas) continue;
+    const versions = canvases.get(page.canvasId);
+    if (!versions) continue;
+    let version = 0;
+    for (const [model, data] of versions) {
+      version++;
+      const suffix = versions.size > 1 ? `-${version}-${model.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 64)}` : "";
+      const name = String(index + 1).padStart(5, "0") + suffix;
+      const document = { bid: manifest.recordId, manifest: manifest.url, label: page.label, canvaces: {
+        id: page.canvasId, label: page.label, resource: page.sourceImage || page.image, width: data.width, height: data.height,
+        ocrModel: model, annotations: { items: data.lines },
+      }};
+      await writer.add(`json/${name}.json`, new TextReader(JSON.stringify(document, null, 2)));
+      await writer.add(`texts/${name}.txt`, new TextReader(data.lines.map(line => line.body + "\n").join("")));
+    }
+  }
+  downloadBlob(await writer.close(), `${manifest.recordId}-${onlyCanvas ? String(manifest.pages.findIndex(p => p.canvasId === onlyCanvas) + 1).padStart(5, "0") : "all"}-ocr.zip`);
 }
 
 function downloadBlob(blob: Blob, filename: string) {

@@ -4,16 +4,19 @@
   import type { NdlOcrOptions } from "./lib/ocr/profiles";
   import type { PageOcrResult, PageOcrProgress } from "./lib/ocr/engine/types";
   import type { OcrEngineId } from "./lib/ocr/types";
-  import { pinPageOcrRequest } from "./lib/ocr/engine/pin-request";
+  import { pinSelectedOcr, runSelectedOcr } from "./lib/ocr/page-runner";
+  import type { ApiConnection } from "./lib/ocr/custom-api";
   import { BatchController, isResumableOcrJob, createOcrJob, latestOcrJob, indexedDbJobStore, type OcrJob } from "./lib/ocr/batch";
-  import { executeOcrPage, supportsOcrWorker } from "./lib/ocr/worker-client";
+  import { supportsOcrWorker } from "./lib/ocr/worker-client";
   import { chooseZipDestination, writeJobZip, planZipParts, downloadZipPart, type ZipPart, type EditedPages } from "./lib/ocr/zip-export";
   import { OCR_PIPELINE_VERSION } from "./lib/ocr/benchmark";
   import { NDL_MODEL_REVISION, isNdlModelRevision } from "./lib/ocr/model-revision";
   import { batchProgress, type BatchPhase } from "./lib/ocr/batch-progress";
   import { t, type Locale } from "./lib/i18n";
 
-  let { manifest, includeAdjacent, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
+  let { manifest, includeAdjacent, api, apiInvalid, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
+    api?: ApiConnection;
+    apiInvalid: boolean;
     manifest: ViewerManifest;
     includeAdjacent: boolean;
     engineId: OcrEngineId;
@@ -22,7 +25,7 @@
     singleRunning: boolean;
     locale: Locale;
     onBusy: (value: boolean) => void;
-    onPageResult: (manifestUrl: string, page: ViewerPage, result: PageOcrResult) => void;
+    onPageResult: (manifestUrl: string, page: ViewerPage, result: PageOcrResult, jobId: string, restored?: boolean) => void;
   } = $props();
   let job = $state<OcrJob | null>(null);
   let running = $state(false);
@@ -34,7 +37,10 @@
   let parts = $state<ZipPart[]>([]);
   let controller: BatchController | null = null;
   let restoreGeneration = 0;
-  const workerAvailable = supportsOcrWorker();
+  const workerAvailable = $derived(!!api || supportsOcrWorker());
+  const matchesSelection = $derived(job?.identity?.engineId === "custom-api"
+    ? !!api && job.identity.apiEndpoint === api.endpoint && job.identity.engineLabel === api.model.trim()
+    : !api && (job?.identity?.engineId ?? "ndl-parseq") === engineId);
   const label = (ja: string, en: string) => locale === "ja" ? ja : en;
   const transcriptionRestricted = $derived(!manifest.licenseAllowsTranscription);
   const resumable = $derived(job && isResumableOcrJob($state.snapshot(job)));
@@ -72,30 +78,31 @@
       if (!target) continue;
       const targetId = target.canvasId;
       void indexedDbJobStore.getPage(id, targetIndex).then((row) => {
-        if (!cancelled && row.page.canvasId === targetId && row.result) onPageResult(url, row.page, row.result);
+        if (!cancelled && row.page.canvasId === targetId && row.result) onPageResult(url, row.page, row.result, id, true);
       }).catch(() => undefined);
     }
     return () => { cancelled = true; };
   });
 
   async function run(newJob: boolean, retryFailures = false) {
-    if (transcriptionRestricted || running || singleRunning || !workerAvailable) return;
+    if (transcriptionRestricted || running || singleRunning || !workerAvailable || apiInvalid || (!newJob && !matchesSelection)) return;
     running = true; onBusy(true); error = ""; parts = []; pausing = false; progress = null;
     ++restoreGeneration;
     const snapshot = $state.snapshot(manifest);
+    const config = api && $state.snapshot(api);
     const settings = $state.snapshot(options);
     controller = new BatchController();
     const operation = async () => {
       if (newJob || !job) {
-        const pinned = await pinPageOcrRequest({ engineId, options: settings }, controller!.signal);
+        const pinned = await pinSelectedOcr({ engineId, options: settings }, config, controller!.signal);
         job = await createOcrJob(snapshot, pinned);
       }
       const initial = $state.snapshot(job!);
       await controller!.run(initial, {
-        recognize: executeOcrPage, retryFailures,
+        recognize: (page, request, progress, signal) => runSelectedOcr(page, request, progress, signal, config, locale === "ja"), retryFailures,
         onChange: (next, nextProgress) => { job = next; progress = nextProgress ?? null; },
         onPageSaved: (row) => {
-          if (row.result && row.page.canvasId === untrack(() => currentCanvasId)) onPageResult(initial.manifestUrl, row.page, row.result);
+          if (row.result) onPageResult(initial.manifestUrl, row.page, row.result, initial.id);
         },
       });
     };
@@ -117,7 +124,7 @@
     const snapshot = $state.snapshot(job);
     // Acquire the file handle inside this click before any asynchronous preparation.
     const destination = chooseZipDestination(snapshot);
-    exportEdits = new Map(manifest.pages.filter(page => page.ocrEdited).map(page => [page.canvasId, $state.snapshot(page)]));
+    exportEdits = new Map(manifest.pages.filter(page => page.ocrBatchJobId === snapshot.id && page.ocrEdited).map(page => [page.canvasId, $state.snapshot(page)]));
     exporting = true; error = "";
     try {
       if (destination) {
@@ -146,20 +153,20 @@
 
 <section class="batch-ocr" aria-label={label("全コマOCR", "Manifest OCR")}>
   <div class="batch-actions">
-    <button type="button" class="batch-start" disabled={transcriptionRestricted || running || singleRunning || exporting || !workerAvailable} onclick={() => void run(true)}>{label("全コマをOCR", "OCR all canvases")}</button>
+    <button type="button" class="ocr-action batch-start" disabled={apiInvalid || transcriptionRestricted || running || singleRunning || exporting || !workerAvailable} onclick={() => void run(true)}>{label("全コマをOCR", "OCR all canvases")}</button>
     {#if running}
-      <button type="button" disabled={pausing} onclick={pause}>{pausing ? label("保存後に停止…", "Pausing after save…") : label("一時停止", "Pause")}</button>
-      <button type="button" onclick={cancel}>{label("中止", "Cancel")}</button>
+      <button class="menu-button" type="button" disabled={pausing} onclick={pause}>{pausing ? label("保存後に停止…", "Pausing after save…") : label("一時停止", "Pause")}</button>
+      <button class="menu-button" type="button" onclick={cancel}>{label("中止", "Cancel")}</button>
     {:else if job}
       {#if job.completed < job.total}
-        <button type="button" disabled={transcriptionRestricted || singleRunning || exporting || !workerAvailable || !resumable} onclick={() => void run(false)}>{label("再開", "Resume")}</button>
+        <button class="ocr-action" type="button" disabled={apiInvalid || transcriptionRestricted || singleRunning || exporting || !workerAvailable || !resumable || !matchesSelection} onclick={() => void run(false)}>{label("再開", "Resume")}</button>
       {/if}
       {#if job.failed}
-        <button type="button" disabled={transcriptionRestricted || singleRunning || exporting || !workerAvailable || !resumable} onclick={() => void run(false, true)}>{label("失敗コマを再実行", "Retry failed canvases")}</button>
+        <button class="ocr-action" type="button" disabled={apiInvalid || transcriptionRestricted || singleRunning || exporting || !workerAvailable || !resumable || !matchesSelection} onclick={() => void run(false, true)}>{label("失敗コマを再実行", "Retry failed canvases")}</button>
       {/if}
     {/if}
     {#if job && job.completed > 0}
-      <button type="button" class="batch-export" disabled={running || exporting} onclick={() => void exportZip()}>{exporting ? label("ZIPを生成中…", "Creating ZIP…") : label("全翻刻データをダウンロード(ZIP形式)", "Save processed canvases as ZIP")}</button>
+      <button type="button" class="ocr-action batch-export" disabled={running || exporting} onclick={() => void exportZip()}>{exporting ? label("ZIPを生成中…", "Creating ZIP…") : label("全コマの翻刻を保存（ZIP）", "Save processed canvases as ZIP")}</button>
     {/if}
     {#if job}<span class="batch-model">{label("保存ジョブのモデル", "Saved job model")}: {job.identity?.engineLabel ?? 'NDL古典籍OCR-Lite'}</span>{/if}
   </div>
@@ -191,7 +198,7 @@
   {#if parts.length > 1}
     <p>{label("容量を抑えるためZIPを分割しました。各ファイルを保存してください。", "The ZIP is split to limit memory use. Save each file.")}</p>
     {#each parts as part, index (index)}
-      <button type="button" disabled={exporting} onclick={() => void savePart(part, index)}>ZIP {index + 1}/{parts.length}</button>
+      <button class="ocr-action" type="button" disabled={exporting} onclick={() => void savePart(part, index)}>ZIP {index + 1}/{parts.length}</button>
     {/each}
   {/if}
   {#if !workerAvailable}
@@ -205,9 +212,6 @@
 <style>
   .batch-ocr { border-bottom: 1px solid #dedbd3; padding: 6px 12px; background: #f9f8f4; color: #342f29; font-size: 12px; }
   .batch-actions { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
-  button { border: 1px solid #cbc7bd; border-radius: 5px; padding: 7px 10px; background: white; color: #342f29; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  .batch-start { background: #343d32; color: white; border-color: #343d32; }
   .batch-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; }
   .batch-model { margin-inline-start: auto; }
   .batch-summary, .batch-detail { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }

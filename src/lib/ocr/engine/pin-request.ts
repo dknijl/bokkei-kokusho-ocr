@@ -7,6 +7,8 @@ import { NDL_UPSTREAM_REPOSITORY, requireModelRevision } from './ndl-revision.ts
 import { requireHttpsUrl, totalHonkokuModelBytes } from '../honkoku/manifest.ts';
 import type { OcrExecutionIdentity, PageOcrRequest, PinnedPageOcrRequest } from './types.ts';
 
+import { validEndpoint } from '../custom-api.ts';
+
 export function ndlExecutionIdentity(revision: string): OcrExecutionIdentity {
   requireModelRevision(revision);
   return {
@@ -51,6 +53,13 @@ export function validatePinnedPageOcrRequest(request: PinnedPageOcrRequest): voi
     || request.expectedIdentity.pipelineVersion !== OCR_PIPELINE_VERSION) throw new Error('Incompatible OCR request identity.');
   const identity = request.expectedIdentity;
   requireModelRevision(identity.detectorRevision);
+  if (request.engineId === "custom-api") {
+    if (!validEndpoint(identity.apiEndpoint ?? "") || !identity.engineLabel.trim()
+      || identity.engineLabel !== identity.recognizerRevision || request.options.modelRevision !== identity.detectorRevision) {
+      throw new Error("Invalid custom API identity.");
+    }
+    return;
+  }
   requireModelRevision(identity.recognizerRevision);
   if (request.options.modelRevision !== identity.detectorRevision) throw new Error('Detector revision mismatch.');
   if (request.engineId === 'ndl-parseq') {

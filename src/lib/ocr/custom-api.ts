@@ -48,18 +48,37 @@ export async function listApiModels(endpoint: string, key: string, signal: Abort
   return [...ids].sort();
 }
 
-export function validEndpoint(value: string) {
+function isLocalHost(host: string) {
+  if (host === "localhost" || host === "[::1]") return true;
+  if (host.startsWith("[")) return /^\[(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(host);
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+  const [a, b] = host.split(".").map(Number);
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+export function endpointError(value: string, ja: boolean): string {
+  if (!value.trim()) return ja ? "接続先URLを入力してください。" : "Enter the endpoint URL.";
+  let url: URL;
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
-  } catch { return false; }
+    url = new URL(value);
+  } catch {
+    return ja ? "接続先URLの形式を確認してください。IPv4のIPアドレスは各数字が0〜255です。" : "Check the endpoint URL. Each number in an IPv4 address must be between 0 and 255.";
+  }
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalHost(url.hostname))) return ja ? "ローカルIPまたはlocalhost以外の接続先にはHTTPSが必要です。" : "Use HTTPS for endpoints outside localhost and local IP ranges.";
+  if (url.username || url.password || url.search || url.hash) return ja ? "接続先URLから認証情報、クエリ、フラグメントを取り除いてください。" : "Remove credentials, query parameters and fragments from the endpoint URL.";
+  return "";
+}
+
+export function validEndpoint(value: string) {
+  return !endpointError(value, false);
 }
 
 export async function requestTranscription(config: ApiConnection, image: string, signal: AbortSignal, ja: boolean) {
   if (!validEndpoint(config.endpoint) || !config.model.trim()) throw new Error(ja ? "接続先URLとモデルIDを確認してください。" : "Check the endpoint URL and model ID.");
   const prompt = "日本の古典籍の1行を翻刻してください。画像にある文字だけを原文の順に返してください。説明や翻訳は不要です。";
   const attachment = { type: "image_url", image_url: { url: image } };
-  const response = await fetch(config.endpoint, {
+  const response = await fetch(config.endpoint.replace(/\/v1\/?$/, "/v1/chat/completions"), {
     method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal,
     headers: { "Content-Type": "application/json", ...(config.key ? { Authorization: `Bearer ${config.key}` } : {}),
       ...(config.endpoint === anthropicEndpoint ? { "anthropic-dangerous-direct-browser-access": "true" } : {}) },
@@ -67,6 +86,14 @@ export async function requestTranscription(config: ApiConnection, image: string,
       messages: [{ role: "user", content: [{ type: "text", text: prompt }, attachment] }] }),
   }).catch(error => {
     if (signal.aborted) throw error;
+    if (isLocalHost(new URL(config.endpoint).hostname)) {
+      const origin = globalThis.location?.origin;
+      const hint = origin ? (ja
+        ? ` 墨景のオリジン ${origin} を接続先で許可してください。Splash の起動オプションは --allowed-origin ${origin} です。`
+        : ` Allow Bokkei’s origin ${origin} on the API server. For Splash, start it with --allowed-origin ${origin}.`) : "";
+      throw new Error((ja ? "ブラウザからローカルAPIの応答を取得できません。" : "The browser could not read the local API response.") + hint +
+        (ja ? " 許可済みの場合は、サーバーの起動状態とブラウザのローカルネットワーク権限も確認してください。" : " If already allowed, check server availability and browser local network permissions."));
+    }
     throw new Error(ja ? "APIに接続できません。URLとブラウザーからのアクセス許可（CORS）を確認してください。" : "Cannot reach the API. Check the URL and browser access (CORS).");
   });
   if (!response.ok) throw new Error(ja ? `APIエラー（HTTP ${response.status}）。接続先・APIキー・画像対応モデルを確認してください。` : `API error (HTTP ${response.status}). Check the endpoint, key and vision model.`);
