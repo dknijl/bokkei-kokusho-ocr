@@ -197,13 +197,6 @@ import {
   const hasLive = $derived(Boolean(page.result.length || page.ocrEdited));
   const showImported = $derived(Boolean(variants?.size) && !(hasLive && viewSelections.get(viewKey(page.canvasId)) === "live"));
 
-  function hasReadablePage(index: number) {
-    const target = manifest.pages[index];
-    if (!target || !manifest.licenseAllowsTranscription) return false;
-    if (importedBooks.get(manifest.url)?.get(target.canvasId)?.size && viewSelections.get(viewKey(target.canvasId)) !== "live") return Boolean(transcriptionFor(target.canvasId)?.lines.length);
-    if (target.result.length || target.ocrEdited) return target.result.some(line => line.text.trim());
-    return Boolean(transcriptionFor(target.canvasId)?.lines.length);
-  }
 
   let editorMode = $state<"order" | "region" | null>(null);
   let canvasTranscription = $derived(transcriptionFor(page.canvasId));
@@ -778,6 +771,15 @@ import {
       pickerOpen = false;
       cropStart = null;
     }
+    if (!fullscreenElement || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable=true], [role=slider], dialog")) return;
+
+    const pane = fullscreenElement === imageViewport ? "viewer" : fullscreenElement === textViewport ? "ocr" : null;
+    if (pane) {
+      event.preventDefault();
+      movePage(event.key === "ArrowUp" ? -1 : 1, pane);
+    }
   }
 
   async function toggleFullscreen(element: HTMLElement) {
@@ -1078,8 +1080,8 @@ import {
   {@const next = t(locale, "goToNextCanvas")}
   <nav class="fullscreen-paging" aria-label={t(locale, "transcriptionPaging")}>
     <span aria-live="polite">{pageIndex + 1}/{manifest.pages.length}</span>
-    <button type="button" aria-label={previous} title={previous} disabled={!hasReadablePage(pageIndex - 1)} onclick={() => movePage(-1, pane)}>↑</button>
-    <button type="button" aria-label={next} title={next} disabled={!hasReadablePage(pageIndex + 1)} onclick={() => movePage(1, pane)}>↓</button>
+    <button type="button" aria-label={previous} title={previous} aria-keyshortcuts="ArrowUp" disabled={pageIndex === 0} onclick={() => movePage(-1, pane)}>↑</button>
+    <button type="button" aria-label={next} title={next} aria-keyshortcuts="ArrowDown" disabled={pageIndex >= manifest.pages.length - 1} onclick={() => movePage(1, pane)}>↓</button>
   </nav>
 {/snippet}
 
@@ -1428,7 +1430,7 @@ import {
           <div class="reading-order"><span>{t(locale, "readingOrder")}</span><span>{importedLines.length ? t(locale, "importedTranscription") : ocrRegions.length ? t(locale, "canvasCoordinates") : t(locale, "noCoordinateData")}</span></div>
           {#if fullscreenElement === textViewport}{@render overlaySource()}{@render fullscreenPaging("ocr")}{/if}
           {@render ocrFontSizeControl("ocr-font-size")}
-          {#if displayedLineCount}
+          {#if displayedLineCount || fullscreenElement === textViewport}
             <div class="text-fullscreen-control">
               {@render fullscreenButton(textViewport, t(locale, "expandOcrText"))}
             </div>
