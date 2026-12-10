@@ -130,7 +130,7 @@ test("page navigation does not cancel batch work and single OCR is disabled whil
   await setup(page);
   await page.locator(".batch-start").click();
   await expect(page.locator(".run-full-ocr")).toBeDisabled();
-  await page.getByRole("button", { name: "次 →", exact: true }).click();
+  await page.getByRole("button", { name: "後↓", exact: true }).click();
   await expect(page.locator(".batch-status")).toContainText("5/5");
 });
 
