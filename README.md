@@ -40,7 +40,7 @@ npm run dev
 
 ## ライセンス
 
-- 本アプリ：[Apache License 2.0](LICENSE)
+- [本アプリ 墨景 — Koten OCR Service](COPYRIGHT)：[Apache License 2.0](LICENSE)
 - [NDL古典籍OCR-Lite](https://github.com/ndl-lab/ndlkotenocr-lite)：CC BY 4.0
 - [みんなで翻刻OCRのモデル](https://huggingface.co/yuta1984/honkoku-ocr/blob/b0bc83884980826b884a2cfde5ca4275b7d911db/README.md)：CC BY-SA 4.0
 - [みんなで翻刻OCRの参照実装](https://github.com/yuta1984/honkoku-ocr-web/blob/24469701412edda5be26c89784a29c7525bbb899/LICENSE)：CC BY 4.0
