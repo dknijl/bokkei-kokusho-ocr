@@ -1,0 +1,24 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "1",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/1",
+    "label": "1",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0001.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 1579,
+          "y": 552,
+          "width": 90,
+          "height": 1160,
+          "body": "落花情談春風日記四編"
+        }
+      ]
+    }
+  }
+}

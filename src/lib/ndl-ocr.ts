@@ -47,6 +47,7 @@ import { ndlModelRevision } from "./ocr/model-revision.ts";
 export { NDL_MODEL_REVISION, NDL_MODEL_REF } from "./ocr/model-revision.ts";
 import { yieldOcr, resetCanvasCounters, canvasCounters } from "./ocr/canvas.ts";
 import { OcrFailure, fetchOcrResource } from "./ocr/network.ts";
+import { mapRegion } from "./ocr/transcription-output.ts";
 import { resolvePageImageSource, sourceRegionUrl, toSourceRegion, toSegmentRegion } from "./ocr/image-source.ts";
 import { measureImageQuality } from "./ocr/preprocessing.ts";
 import { mergeSourceDetections } from "./ocr/source-detections.ts";
@@ -774,7 +775,12 @@ async function runNdlPage(mode: "detect" | "recognize", { page, options, onProgr
     }
     const threshold = detectionThresholdForProfile(normalizedOptions.profile);
     const detected: Array<Detection & { sourceTile: number }> = [];
-    for (let index = 0; index < source.segments.length; index++) {
+    // A user-selected line goes directly to recognition, even if the detector missed it.
+    if (page.manualLineRegion) {
+      if (!source.info) await getSegment(0);
+      detected.push({ ...mapRegion(page.manualLineRegion, page, source), detectionScore: 0, sourceTile: 0 });
+    }
+    for (let index = 0; !page.manualLineRegion && index < source.segments.length; index++) {
       throwIfAborted(signal);
       const canvas = await getSegment(index);
       onProgress({ stage: "detect", percent: 10 + Math.round(index / source.segments.length * 20), messageKey: "progressDetect" });
@@ -838,7 +844,7 @@ async function runNdlPage(mode: "detect" | "recognize", { page, options, onProgr
     for (let index = 0; index < detections.length; index++) {
       throwIfAborted(signal);
       const detection = detections[index];
-      const crop = await getCrop(detection, false);
+      const crop = await getCrop(detection, false, Boolean(page.manualLineRegion));
       try {
         const original = await recognize(crop);
         stats.initialRecognitions++;

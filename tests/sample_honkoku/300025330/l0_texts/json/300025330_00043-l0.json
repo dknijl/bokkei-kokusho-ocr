@@ -1,0 +1,136 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "43",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/43",
+    "label": "43",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0043.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 3153,
+          "y": 445,
+          "width": 35,
+          "height": 264,
+          "body": "わまぢらう"
+        },
+        {
+          "id": 2,
+          "x": 3085,
+          "y": 452,
+          "width": 63,
+          "height": 259,
+          "body": "駒二郎"
+        },
+        {
+          "id": 3,
+          "x": 3045,
+          "y": 537,
+          "width": 38,
+          "height": 92,
+          "body": "ゆき"
+        },
+        {
+          "id": 4,
+          "x": 2988,
+          "y": 456,
+          "width": 51,
+          "height": 254,
+          "body": "お雪の"
+        },
+        {
+          "id": 5,
+          "x": 3169,
+          "y": 746,
+          "width": 71,
+          "height": 51,
+          "body": "十一"
+        },
+        {
+          "id": 6,
+          "x": 2888,
+          "y": 448,
+          "width": 62,
+          "height": 263,
+          "body": "真情を"
+        },
+        {
+          "id": 7,
+          "x": 2854,
+          "y": 450,
+          "width": 29,
+          "height": 81,
+          "body": "ゆめ"
+        },
+        {
+          "id": 8,
+          "x": 2796,
+          "y": 451,
+          "width": 50,
+          "height": 163,
+          "body": "夢"
+        },
+        {
+          "id": 9,
+          "x": 2975,
+          "y": 980,
+          "width": 210,
+          "height": 69,
+          "body": "江"
+        },
+        {
+          "id": 10,
+          "x": 3146,
+          "y": 1260,
+          "width": 37,
+          "height": 105,
+          "body": "□□"
+        },
+        {
+          "id": 11,
+          "x": 3078,
+          "y": 1298,
+          "width": 183,
+          "height": 70,
+          "body": "蝶"
+        },
+        {
+          "id": 12,
+          "x": 2541,
+          "y": 1201,
+          "width": 43,
+          "height": 46,
+          "body": "同"
+        },
+        {
+          "id": 13,
+          "x": 1186,
+          "y": 340,
+          "width": 41,
+          "height": 78,
+          "body": "□□□"
+        },
+        {
+          "id": 14,
+          "x": 1492,
+          "y": 391,
+          "width": 182,
+          "height": 142,
+          "body": "四百"
+        },
+        {
+          "id": 15,
+          "x": 1627,
+          "y": 495,
+          "width": 44,
+          "height": 53,
+          "body": "十八"
+        }
+      ]
+    }
+  }
+}

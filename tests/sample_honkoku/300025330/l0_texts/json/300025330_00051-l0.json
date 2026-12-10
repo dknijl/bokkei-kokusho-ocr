@@ -1,0 +1,15 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "51",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/51",
+    "label": "51",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0051.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": []
+    }
+  }
+}

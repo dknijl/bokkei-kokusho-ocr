@@ -1,0 +1,64 @@
+{
+  "bid": "300025330",
+  "manifest": "https://kokusho.nijl.ac.jp/biblio/300025330/manifest",
+  "label": "7",
+  "canvaces": {
+    "id": "https://kokusho.nijl.ac.jp/biblio/300025330/canvas/7",
+    "label": "7",
+    "resource": "https://kokusho.nijl.ac.jp/api/iiif/300025330/v4/NIJL/NIJL-00939/NIJL-00939-0007.tif/full/full/0/default.jpg",
+    "width": 4064,
+    "height": 2704,
+    "annotations": {
+      "items": [
+        {
+          "id": 1,
+          "x": 2919,
+          "y": 804,
+          "width": 89,
+          "height": 190,
+          "body": "辰巳"
+        },
+        {
+          "id": 2,
+          "x": 2807,
+          "y": 715,
+          "width": 78,
+          "height": 189,
+          "body": "家の"
+        },
+        {
+          "id": 3,
+          "x": 2110,
+          "y": 856,
+          "width": 90,
+          "height": 84,
+          "body": "娘"
+        },
+        {
+          "id": 4,
+          "x": 2017,
+          "y": 976,
+          "width": 82,
+          "height": 182,
+          "body": "河雪"
+        },
+        {
+          "id": 5,
+          "x": 995,
+          "y": 1282,
+          "width": 92,
+          "height": 323,
+          "body": "並木屋"
+        },
+        {
+          "id": 6,
+          "x": 885,
+          "y": 1468,
+          "width": 78,
+          "height": 288,
+          "body": "駒二郎"
+        }
+      ]
+    }
+  }
+}

@@ -41,7 +41,7 @@ test("built application performs real OCR with the emitted worker and WASM asset
   const text = await entries.find(entry => entry.filename === "texts/00001.txt")!.getData!(new TextWriter());
   expect(text!.trimEnd().split("\n")).toHaveLength(14);
   expect(entries.map(entry => entry.filename).sort()).toEqual([
-    "index.csv", "texts/00001.txt", "texts/00002.txt", "texts/00003.txt",
+    "index.csv", "json/00001.json", "json/00002.json", "json/00003.json", "texts/00001.txt", "texts/00002.txt", "texts/00003.txt",
   ]);
   const index = await entries.find(entry => entry.filename === "index.csv")!.getData!(new TextWriter());
   expect(index).not.toContain("pending");

@@ -1,3 +1,4 @@
+import { mapRegion } from "./ocr/transcription-output.ts";
 import type { PageOcrResult } from './ocr/engine/types.ts';
 import type { ViewerManifest, ViewerPage } from "./iiif";
 
@@ -51,22 +52,12 @@ export function applyOcrResult(options: {
   const targetPage = manifest.pages[pageIndex];
   const coordinateWidth = targetPage.width || result.imageWidth;
   const coordinateHeight = targetPage.height || result.imageHeight;
-  const scaleX = coordinateWidth / Math.max(1, result.imageWidth);
-  const scaleY = coordinateHeight / Math.max(1, result.imageHeight);
-
   targetPage.width = coordinateWidth;
   targetPage.height = coordinateHeight;
-  targetPage.result = result.lines.map((line) => ({
-    ...line,
-    region: line.region
-      ? {
-          x: line.region.x * scaleX,
-          y: line.region.y * scaleY,
-          width: line.region.width * scaleX,
-          height: line.region.height * scaleY,
-        }
-      : undefined,
+  targetPage.result = result.lines.map(line => ({
+    ...line, region: line.region ? mapRegion(line.region, { width: result.imageWidth, height: result.imageHeight }, targetPage) : undefined,
   }));
+  targetPage.ocrEdited = false;
   targetPage.ocrIdentity = { ...result.identity };
   targetPage.ocrEngineId = result.identity.engineId;
   targetPage.ocrEngineLabel = result.identity.engineLabel;
@@ -80,8 +71,8 @@ export function applyOcrResult(options: {
   targetPage.ocrPipelineVersion = result.pipelineVersion;
   targetPage.ocrImageWidth = result.imageWidth;
   targetPage.ocrImageHeight = result.imageHeight;
-  targetPage.sourceWidth = result.imageWidth;
-  targetPage.sourceHeight = result.imageHeight;
+  targetPage.sourceWidth ||= result.imageWidth;
+  targetPage.sourceHeight ||= result.imageHeight;
   targetPage.ocrProfile = result.profile;
   targetPage.ocrOptions = result.options;
   targetPage.ocrStats = result.stats;

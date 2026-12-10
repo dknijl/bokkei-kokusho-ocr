@@ -1,0 +1,271 @@
+<script lang="ts">
+  import { onMount, onDestroy, untrack } from "svelte";
+  import type { ViewerPage, OcrLine, OcrRegion } from "./lib/iiif";
+  import { localizeError, type Locale } from "./lib/i18n";
+  import { executeOcrPage } from "./lib/page-ocr";
+  import { pinPageOcrRequest } from "./lib/ocr/engine/pin-request";
+  import { transcribeRegion, type ApiConnection } from "./lib/ocr/custom-api";
+  import { intersectionOverUnion } from "./lib/ocr/nms";
+  import { xyCutOrder } from "./lib/ocr/reading-order";
+  import { mapRegion, orderedEdits } from "./lib/ocr/transcription-output";
+  import { DEFAULT_NDL_OCR_OPTIONS } from "./lib/ocr/profiles";
+
+  let { page, locale, mode, api, initialLines, onSave, onClose }: {
+    page: ViewerPage; locale: Locale; mode: "order" | "region";
+    api?: ApiConnection; initialLines?: OcrLine[];
+    onSave: (lines: OcrLine[]) => void; onClose: () => void;
+  } = $props();
+  const tr = (ja: string, en: string) => locale === "ja" ? ja : en;
+  let rows = $state(untrack(() => (initialLines ?? page.result).map((line, i) => ({ checked: false, order: i + 1, line: $state.snapshot(line) }))));
+  let apiRead = $state(false);
+  let orderError = $state("");
+
+  function removeLine(index: number) {
+    const compact = orderedEdits(rows).kind === "ready";
+    const [removed] = rows.splice(index, 1);
+    if (compact) {
+      for (const row of rows) if (row.order > removed.order) row.order--;
+    }
+    orderError = "";
+  }
+
+  function applyChanges() {
+    const result = orderedEdits(rows);
+    if (result.kind === "duplicates") {
+      const numbers = result.numbers.join(", ");
+      orderError = tr(`読み順の ${numbers} が重複しています。各行に異なる番号を入力してください。`, `Duplicate reading positions: ${numbers}. Give each line a different number.`);
+      return;
+    }
+    if (result.kind === "invalid") {
+      orderError = tr("各行の読み順に1以上の整数を入力してください。", "Enter a positive whole number for every line.");
+      return;
+    }
+    if (result.kind === "gaps" && !window.confirm(tr(
+      "読み順に欠番があります。指定した順番を保ったまま、1からの連番に詰めて反映しますか？",
+      "Some reading positions are missing. Keep the specified order and renumber the lines consecutively from 1?",
+    ))) return;
+    onSave($state.snapshot(result.lines));
+    dialog.close();
+  }
+  let dialog: HTMLDialogElement;
+  let selection = $state<OcrRegion | null>(null);
+  let pending = $state<{ id: number; region: OcrRegion }[]>([]);
+  let nextRegionId = 1;
+  let anchor: { x: number; y: number; pointer: number } | null = null;
+  let running = $state(false);
+  let detecting = $state(false);
+  let message = $state("");
+  let progress = $state(0);
+  let controller: AbortController | undefined;
+  onMount(() => dialog.showModal());
+  onDestroy(() => controller?.abort());
+
+  function point(event: PointerEvent) {
+    const rect = (event.currentTarget as Element).getBoundingClientRect();
+    return {
+      x: Math.round(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * page.width),
+      y: Math.round(Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * page.height),
+    };
+  }
+  function start(event: PointerEvent) {
+    if (running || event.button !== 0 || !event.isPrimary) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    anchor = { ...point(event), pointer: event.pointerId };
+    selection = null;
+    message = "";
+  }
+  function drag(event: PointerEvent) {
+    if (!anchor || anchor.pointer !== event.pointerId) return;
+    const { x, y } = point(event);
+    selection = { x: Math.min(anchor.x, x), y: Math.min(anchor.y, y), width: Math.abs(anchor.x - x), height: Math.abs(anchor.y - y) };
+  }
+  function finish(event: PointerEvent) {
+    if (anchor?.pointer !== event.pointerId) return;
+    drag(event);
+    if (selection?.width && selection.height) {
+      pending.push({ id: nextRegionId++, region: selection });
+    }
+    anchor = null;
+    selection = null;
+  }
+
+  function removeRegion(id: number) {
+    pending = pending.filter(item => item.id !== id);
+    message = "";
+  }
+
+  function boxStyle(box: OcrRegion) {
+    return `left:${100 * box.x / page.width}%;top:${100 * box.y / page.height}%;width:${100 * box.width / page.width}%;height:${100 * box.height / page.height}%`;
+  }
+  async function detectRegions() {
+    if (running) return;
+    const abort = new AbortController();
+    controller = abort;
+    running = true;
+    detecting = true;
+    progress = 0;
+    message = "";
+    try {
+      const { detectPageLines } = await import("./lib/ndl-ocr");
+      const source = $state.snapshot(page);
+      const options = source.ocrOptions ?? DEFAULT_NDL_OCR_OPTIONS;
+      const result = await detectPageLines(source, options, p => progress = p.percent, abort.signal);
+      if (abort.signal.aborted) return;
+      const size = { width: result.imageWidth, height: result.imageHeight };
+      const boxes = result.detections.map(box => mapRegion(box, size, source));
+      const existing = [...rows.flatMap(row => row.line.region ? [row.line.region] : []), ...pending.map(item => item.region)];
+      let added = 0;
+      for (const index of xyCutOrder(boxes, { writingMode: options.writingMode })) {
+        const region = boxes[index];
+        if (existing.some(box => intersectionOverUnion(box, region) >= 0.5)) continue;
+        pending.push({ id: nextRegionId++, region });
+        existing.push(region);
+        added++;
+      }
+      message = added ? tr(`${added}件の候補を追加しました。`, `Added ${added} candidate regions.`)
+        : tr("追加できる新しい範囲はありません。手動でも追加できます。", "No new regions found. You can still add regions manually.");
+    } catch (error) {
+      if (!abort.signal.aborted) message = localizeError(error, locale);
+    } finally {
+      detecting = false;
+      running = false;
+    }
+  }
+  async function recognize() {
+    if (running) return;
+    const selected = rows.filter(row => api && row.checked && row.line.region);
+    const batch = [
+      ...selected.map(row => ({ row, region: $state.snapshot(row.line.region!), id: null })),
+      ...$state.snapshot(pending).map(item => ({ ...item, row: null })),
+    ];
+    if (!batch.length) return;
+    const abort = new AbortController();
+    controller = abort;
+    running = true; progress = 0; message = "";
+    try {
+      const request = api ? null : await pinPageOcrRequest({ engineId: page.ocrEngineId ?? "ndl-parseq",
+        options: $state.snapshot(page.ocrOptions ?? DEFAULT_NDL_OCR_OPTIONS) }, abort.signal);
+      const source = $state.snapshot(page);
+      for (const [index, { id, region, row }] of batch.entries()) {
+        let line: OcrLine | undefined;
+        if (api) {
+          const text = await transcribeRegion(api, source, region, abort.signal, locale === "ja");
+          line = { text, region, detectionScore: row?.line.detectionScore ?? 0, confidenceKind: "unavailable", apiModel: api.model.trim() };
+        } else if (request) {
+          const result = await executeOcrPage({ ...source, manualLineRegion: region }, request,
+            p => { progress = Math.round((index * 100 + p.percent) / batch.length); }, abort.signal);
+          line = result.lines.find(item => item.text.trim());
+        }
+        if (abort.signal.aborted) return;
+        if (!line) {
+          throw new Error(tr(`範囲${id}の文字を読み取れませんでした。再実行するか、範囲を削除して選び直してください。`,
+            `No text recognized in region ${id}. Retry, or remove it and select it again.`));
+        }
+        if (row) {
+          row.line = { ...line, id: row.line.id, region };
+          row.checked = false;
+        } else {
+          rows.push({ checked: false, order: rows.length + 1, line: { ...line, id: crypto.randomUUID(), region } });
+        }
+        if (api) apiRead = true;
+        progress = Math.round((index + 1) * 100 / batch.length);
+        pending = pending.filter(item => item.id !== id);
+      }
+      message = tr(`${batch.length}行を読み取りました。`, `Recognized ${batch.length} line(s).`);
+    } catch (error) {
+      if (!abort.signal.aborted) message = error instanceof Error ? error.message : String(error);
+    } finally { running = false; }
+  }
+</script>
+
+<dialog bind:this={dialog} onclose={onClose} aria-labelledby="ocr-edit-title">
+  <header>
+    <h2 id="ocr-edit-title">{mode === 'order' ? tr("翻刻箇所の順番を変更", "Change transcription order") : tr("範囲を選んで追加OCR", "Recognize a missing line")} · {page.label}</h2>
+    {#if api}<small>{api.model} · {new URL(api.endpoint).host}</small>{/if}
+    <div class="header-actions">
+      {#if mode === "region"}
+        <button type="button" disabled={running} onclick={detectRegions}>{detecting ? tr(`検出中 ${progress}%`, `Detecting ${progress}%`) : tr("文字行の範囲を自動検出", "Detect text regions")}</button>
+        <button type="button" disabled={running || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? `OCR ${progress}%` : tr("選択範囲をOCR", "Recognize selected regions")}</button>
+      {/if}
+      <button type="button" disabled={running || (api && !apiRead) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
+      <button type="button" onclick={() => dialog.close()}>{tr("閉じる", "Close")}</button>
+    </div>
+    {#if orderError}<p class="order-error" role="alert">{orderError}</p>{/if}
+  </header>
+  <div class="edit-body">
+    <section>
+      <p>{mode === "region" ? tr("自動検出するか、画像をドラッグして行を追加してください。不要な枠を削除してから「選択範囲をOCR」を押します。", "Detect text regions or drag to add a line. Remove unwanted boxes, then choose “Recognize selected regions”.") : tr("枠の番号と画像を見比べて、右の一覧で読み順を指定してください。", "Use the numbered regions to set the reading order in the list.")}</p>
+      <div class="page-image">
+        <img src={page.image} alt={tr("編集するコマ", "Canvas being edited")} draggable="false" />
+        {#each rows as row, index (index)}
+          {#if row.line.region}<span class="box" style={boxStyle(row.line.region)}><b>{row.order ?? "?"}</b></span>{/if}
+        {/each}
+        {#if mode === "region"}
+          <button class="select-region" type="button" aria-label={tr("OCRする1行の領域を選択", "Select the line region")}
+            onpointerdown={start} onpointermove={drag} onpointerup={finish}
+            onpointercancel={() => { anchor = null; selection = null; }}></button>
+          {#each pending as item (item.id)}
+            <span class="box selected" style={boxStyle(item.region)}><b>{tr(`範囲${item.id}`, `Region ${item.id}`)}</b></span>
+          {/each}
+          {#if selection}<span class="box selected" style={boxStyle(selection)}></span>{/if}
+        {/if}
+      </div>
+    </section>
+    <section class="order-list">
+      {#if mode === "region"}
+        {#if pending.length}
+          <div class="pending-list">
+            {#each pending as item (item.id)}
+              <button type="button" disabled={running} onclick={() => removeRegion(item.id)}>{tr(`範囲${item.id}を削除`, `Remove region ${item.id}`)}</button>
+            {/each}
+          </div>
+        {/if}
+        <p role="status">{message}</p>
+      {/if}
+      {#if api && rows.some(row => row.line.region)}
+        <label><input type="checkbox" disabled={running} checked={rows.every(row => !row.line.region || row.checked)}
+          onchange={e => { for (const row of rows) row.checked = !!row.line.region && e.currentTarget.checked; }} />{tr("既存の範囲をすべて選択", "Select all existing regions")}</label>
+      {/if}
+      <p>{tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
+      {#each rows as row, index (index)}
+        <div class="line-edit">
+          {#if api && row.line.region}<input type="checkbox" bind:checked={row.checked} disabled={running} aria-label={tr(`範囲${row.order}をAPIで読み取る`, `Recognize region ${row.order} with API`)} />{/if}
+          <label><input type="number" min="1" step="1" oninput={() => (orderError = "")} bind:value={row.order}
+          aria-label={tr(`「${row.line.text}」の読み順`, `Reading order for ${row.line.text}`)} />
+          <span>{row.line.text || tr("判読不能", "Unreadable")}</span></label>
+          <button type="button" disabled={running} onclick={() => removeLine(index)}
+            aria-label={tr(`「${row.line.text}」の枠と翻刻を削除`, `Delete region and transcription for “${row.line.text}”`)}>{tr("削除", "Delete")}</button>
+        </div>
+      {/each}
+    </section>
+  </div>
+</dialog>
+
+<style>
+  dialog { width: min(80rem, 96vw); max-height: 94dvh; margin: auto; padding: 0; border: 1px solid #416250; background: #f7f4ea; color: #19241e; }
+  dialog::backdrop { background: #0a130edb; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem; background: inherit; }
+  header { border-bottom: 1px solid #b9c0b6; }
+  h2 { font-size: 1.2rem; margin: 0; }
+  button, input { font: inherit; }
+  button { padding: .55rem .85rem; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .edit-body { display: grid; grid-template-columns: minmax(0,2fr) minmax(16rem,1fr); gap: 1rem; padding: 0 1rem; }
+  .page-image { position: relative; margin-bottom: .7rem; }
+  img { display: block; width: 100%; }
+  .box, .select-region { position: absolute; }
+  .box { border: 1px solid #258781; pointer-events: none; }
+  .box b { background: #174b40; color: white; padding: 0 .2em; }
+  .box.selected { border: 2px solid #bd4525; background: #ff9d4526; }
+  .select-region { inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; background: transparent; border: 0; }
+  .order-list { max-height: 62dvh; overflow: auto; }
+  .line-edit { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+  .line-edit label { display: flex; align-items: baseline; gap: .7rem; min-width: 0; overflow-wrap: anywhere; }
+  .line-edit button { flex: none; }
+  input[type="number"] { width: 4.5rem; padding: .3rem; }
+  .order-error { flex-basis: 100%; margin: 0; color: #902d20; }
+  .box.selected b { background: #913517; }
+  .pending-list { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+  .header-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
+  @media (max-width: 700px) { .edit-body { grid-template-columns: minmax(0,1fr); } .order-list { max-height: 30dvh; } }
+</style>

@@ -1,4 +1,6 @@
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
+import { transcriptionFiles } from "./transcription-output.ts";
+import type { ViewerPage } from "../iiif.ts";
 import { indexedDbJobStore, type JobStore, type OcrJob, type OcrJobPage } from "./batch.ts";
 
 export const ZIP_TEXT_LIMIT = 64 * 1024 * 1024;
@@ -6,30 +8,39 @@ export const ZIP_ENTRY_LIMIT = 5000;
 export type ZipPart = { indices: number[]; textBytes: number };
 const utf8Size = (text: string) => new TextEncoder().encode(text).byteLength;
 
-export function pageExport(row: OcrJobPage, digits = 5): { name: string; text: string } | null {
-  const number = String((row.page.canvasIndex ?? row.index) + 1).padStart(digits, "0");
-  if (row.status === "pending") return null;
-  if (row.status === "failed" || row.status === "unsupported") {
-    return { name: `errors/${number}.txt`, text: `${row.status}\n${row.page.canvasId}\n${row.error ?? ""}\n` };
-  }
-  const lines = row.result?.lines ?? [];
-  const text = lines.map((line) => line.text.replace(/\r\n?/g, "\n")).join("\n");
-  return { name: `texts/${number}.txt`, text: text ? `${text}\n` : "" };
+export type EditedPages = ReadonlyMap<string, ViewerPage>;
+function matchingEdit(row: OcrJobPage, edits?: EditedPages) {
+  const edited = edits?.get(row.page.canvasId);
+  if (edited && edited.imageServiceId === row.page.imageServiceId && (edited.sourceImage || edited.image) === (row.page.sourceImage || row.page.image)) return edited;
 }
 
-export async function planZipParts(job: OcrJob, store: JobStore = indexedDbJobStore, limits = { bytes: ZIP_TEXT_LIMIT, entries: ZIP_ENTRY_LIMIT }): Promise<ZipPart[]> {
+function pageEntries(job: OcrJob, row: OcrJobPage, edited?: ViewerPage) {
+  const number = String((row.page.canvasIndex ?? row.index) + 1).padStart(Math.max(5, String(job.total).length), "0");
+  if (edited) {
+    return transcriptionFiles(job.manifestUrl, job.recordId, edited, edited.result, edited, number);
+  }
+  if (row.status === "pending") return [];
+  if (row.status === "failed" || row.status === "unsupported") {
+    return [{ name: `errors/${number}.txt`, text: `${row.status}\n${row.page.canvasId}\n${row.error ?? ""}\n` }];
+  }
+  const from = { width: row.result?.imageWidth || row.page.width, height: row.result?.imageHeight || row.page.height };
+  return transcriptionFiles(job.manifestUrl, job.recordId, row.page, row.result?.lines ?? [], from, number, row.result?.identity?.engineLabel || job.identity?.engineLabel);
+}
+
+export async function planZipParts(job: OcrJob, store: JobStore = indexedDbJobStore, limits = { bytes: ZIP_TEXT_LIMIT, entries: ZIP_ENTRY_LIMIT }, edits?: EditedPages): Promise<ZipPart[]> {
   const parts: ZipPart[] = [];
   let part: ZipPart = { indices: [], textBytes: 0 };
+  let entryCount = 1; // index.csv
   for (let index = 0; index < job.total; index++) {
-    const entry = pageExport(await store.getPage(job.id, index));
-    if (!entry) continue;
-    const bytes = utf8Size(entry.text);
-    if (bytes > limits.bytes) throw new Error(`Canvas ${index + 1} exceeds the Blob ZIP limit. Use a browser with streaming file saving.`);
-    // Count the next page file and the one index.csv included in each archive.
-    if (part.indices.length && (part.textBytes + bytes > limits.bytes || part.indices.length + 2 > limits.entries)) {
-      parts.push(part); part = { indices: [], textBytes: 0 };
+    const row = await store.getPage(job.id, index);
+    const entries = pageEntries(job, row, matchingEdit(row, edits));
+    if (!entries.length) continue;
+    const bytes = entries.reduce((sum, entry) => sum + utf8Size(entry.text), 0);
+    if (bytes > limits.bytes || entries.length + 1 > limits.entries) throw new Error(`Canvas ${index + 1} exceeds the Blob ZIP limit. Use a browser with streaming file saving.`);
+    if (part.indices.length && (part.textBytes + bytes > limits.bytes || entryCount + entries.length > limits.entries)) {
+      parts.push(part); part = { indices: [], textBytes: 0 }; entryCount = 1;
     }
-    part.indices.push(index); part.textBytes += bytes;
+    part.indices.push(index); part.textBytes += bytes; entryCount += entries.length;
   }
   if (part.indices.length || !parts.length) parts.push(part);
   return parts;
@@ -41,9 +52,8 @@ function csv(value: unknown): string {
   return `"${(/^[=+@\-\t\r]/.test(text) ? "'" + text : text).replaceAll('"', '""')}"`;
 }
 
-function ocrConfidencePercent(row: OcrJobPage): number | undefined {
-  const lines = row.result?.lines;
-  if (row.status !== "done" || !lines?.length) return undefined;
+function ocrConfidencePercent(status: OcrJobPage["status"], lines?: ViewerPage["result"]): number | undefined {
+  if (status !== "done" || !lines?.length) return undefined;
   let sum = 0;
   for (const line of lines) {
     const score = line.recognitionScore;
@@ -54,19 +64,23 @@ function ocrConfidencePercent(row: OcrJobPage): number | undefined {
   return Math.round(sum / lines.length * 100);
 }
 
-export async function writeJobZip(job: OcrJob, destination: WritableStream<Uint8Array> | BlobWriter, store: JobStore = indexedDbJobStore, part?: ZipPart): Promise<Blob | undefined> {
+export async function writeJobZip(job: OcrJob, destination: WritableStream<Uint8Array> | BlobWriter, store: JobStore = indexedDbJobStore, part?: ZipPart, edits?: EditedPages): Promise<Blob | undefined> {
   const writer = new ZipWriter(destination, { level: 6, useWebWorkers: false });
   const include = part ? new Set(part.indices) : null;
   const indexRows = ["number,label,canvasId,status,file,inThisArchive,ocrConfidencePercent,ocrEngineId,ocrEngineLabel,detectorRevision,recognizerRevision,modelManifestDigest,provider,confidenceKind"];
-  const digits = Math.max(5, String(job.total).length);
+
   try {
     for (let index = 0; index < job.total; index++) {
       const row = await store.getPage(job.id, index);
-      const entry = pageExport(row, digits);
+      const edited = matchingEdit(row, edits);
+      const entries = pageEntries(job, row, edited);
+      const lines = edited?.result ?? row.result?.lines;
+      const status = edited ? (edited.result.length ? "done" : "no-text-detected") : row.status;
+      const entry = entries[0];
       const included = Boolean(entry && (!include || include.has(index)));
-      const identity = row.result?.identity ?? job.identity;
-      indexRows.push([(row.page.canvasIndex ?? index) + 1, row.page.label, row.page.canvasId, row.status, entry?.name ?? "", included, ocrConfidencePercent(row), identity?.engineId, identity?.engineLabel, identity?.detectorRevision, identity?.recognizerRevision, identity?.modelManifestDigest, row.result?.provider, [...new Set(row.result?.lines.map(line => line.confidenceKind ?? "parseq-token"))].join(";")].map(csv).join(","));
-      if (entry && included) await writer.add(entry.name, new TextReader(entry.text));
+      const identity = edited?.ocrIdentity ?? row.result?.identity ?? job.identity;
+      indexRows.push([(row.page.canvasIndex ?? index) + 1, row.page.label, row.page.canvasId, status, entry?.name ?? "", included, ocrConfidencePercent(status, lines), identity?.engineId, identity?.engineLabel, identity?.detectorRevision, identity?.recognizerRevision, identity?.modelManifestDigest, edited?.ocrProvider ?? row.result?.provider, [...new Set(lines?.map(line => line.confidenceKind ?? "parseq-token"))].join(";")].map(csv).join(","));
+      if (included) for (const file of entries) await writer.add(file.name, new TextReader(file.text));
     }
     await writer.add("index.csv", new TextReader(indexRows.join("\n") + "\n"));
     return await writer.close() as Blob | undefined;
@@ -93,12 +107,25 @@ export function chooseZipDestination(job: OcrJob): Promise<SaveHandle> | null {
   return picker ? picker.call(window, { suggestedName: zipFilename(job), types: [{ description: "ZIP", accept: { "application/zip": [".zip"] } }] }) : null;
 }
 
-export async function downloadZipPart(job: OcrJob, part: ZipPart, index?: number): Promise<void> {
-  const blob = await writeJobZip(job, new BlobWriter("application/zip"), indexedDbJobStore, part);
+export async function downloadZipPart(job: OcrJob, part: ZipPart, index?: number, edits?: EditedPages): Promise<void> {
+  const blob = await writeJobZip(job, new BlobWriter("application/zip"), indexedDbJobStore, part, edits);
   if (!(blob instanceof Blob)) throw new Error("ZIP generation returned no file");
+  downloadBlob(blob, zipFilename(job, index));
+}
+
+export async function downloadCanvasZip(manifestUrl: string, recordId: string, page: ViewerPage, index: number) {
+  const number = String(index + 1).padStart(5, "0");
+  const writer = new ZipWriter(new BlobWriter("application/zip"), { useWebWorkers: false });
+  for (const file of transcriptionFiles(manifestUrl, recordId, page, page.result, page, number)) {
+    await writer.add(file.name, new TextReader(file.text));
+  }
+  downloadBlob(await writer.close(), `${recordId}-${number}-ocr.zip`);
+}
+
+function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url; link.download = zipFilename(job, index);
+  link.href = url; link.download = filename;
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
