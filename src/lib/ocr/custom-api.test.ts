@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apiPresets, listApiModels, requestTranscription, validEndpoint } from "./custom-api.ts";
+import { apiPresets, endpointError, listApiModels, requestTranscription, validEndpoint } from "./custom-api.ts";
 
 const config = { endpoint: "https://example.test/v1/chat/completions", model: "vision-test", key: "fixture" };
 const image = "data:image/jpeg;base64,AA==";
@@ -62,4 +62,23 @@ test("Anthropic catalogs follow pagination and selected models accept JPEG regio
   });
   assert.deepEqual(await listApiModels(endpoint, "fixture", signal), ["model-a", "model-b"]);
   assert.equal(await requestTranscription({endpoint, model: "model-b", key: "fixture"}, image, signal, true), "翻刻");
+});
+
+test("explains malformed LAN addresses and the HTTPS requirement separately", () => {
+  assert.match(endpointError("http://1921.68.0.200:8888/v1", true), /IPアドレス/);
+  for (const host of ["192.168.0.200", "10.0.0.1", "172.16.0.1", "172.31.255.255", "127.0.0.1", "localhost", "[::1]", "[fd12::1]", "[fe80::2]"]) {
+    assert.equal(endpointError(`http://${host}:8888/v1`, true), "", host);
+  }
+  for (const host of ["172.15.255.255", "172.32.0.1", "192.168.0.200.example.org", "[2001:db8::1]"]) {
+    assert.match(endpointError(`http://${host}/v1`, true), /HTTPS/, host);
+  }
+  assert.equal(endpointError("https://192.168.0.200:8888/v1", true), "");
+});
+
+test("accepts a v1 base URL for transcription", async t => {
+  t.mock.method(globalThis, "fetch", async (endpoint: string) => {
+    assert.equal(endpoint, config.endpoint);
+    return Response.json({ choices: [{ message: { content: "文" } }] });
+  });
+  await requestTranscription({ ...config, endpoint: "https://example.test/v1/" }, image, new AbortController().signal, true);
 });

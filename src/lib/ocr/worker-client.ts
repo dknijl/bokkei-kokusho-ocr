@@ -27,6 +27,7 @@ export async function executeOcrPage(page: ViewerPage, request: PinnedPageOcrReq
   request = structuredClone(request);
   page = { ...page, labelTranslations: { ...page.labelTranslations }, result: [] };
   validatePinnedPageOcrRequest(request);
+  if (request.engineId === "custom-api") throw new Error("Custom API OCR requires an API connection.");
   if (request.engineId === 'honkoku-v19' && !honkokuEnabled()) throw new OcrFailure('Honkoku is disabled in this build.', 'model');
   abortCheck(signal);
   if (busy) throw new OcrFailure("Another OCR operation is still running", "worker");

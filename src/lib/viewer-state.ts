@@ -65,7 +65,7 @@ export function applyOcrResult(options: {
   targetPage.ocrRecognizerRevision = result.identity.recognizerRevision;
   targetPage.ocrModelManifestDigest = result.identity.modelManifestDigest;
   targetPage.ocrUpstreamCommit = result.identity.upstreamCommit;
-  targetPage.ocrEngine = `${result.identity.engineLabel} · ${result.identity.recognizerRevision.slice(0, 8)}`;
+  targetPage.ocrEngine = result.identity.engineId === "custom-api" ? result.identity.engineLabel : `${result.identity.engineLabel} · ${result.identity.recognizerRevision.slice(0, 8)}`;
   targetPage.ocrProvider = result.provider;
   targetPage.ocrModelRevision = result.revision;
   targetPage.ocrPipelineVersion = result.pipelineVersion;
