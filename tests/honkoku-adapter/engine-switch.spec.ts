@@ -69,7 +69,7 @@ test('selected Honkoku request reaches Worker; result provenance stays pinned; a
   await page.locator('.panel-head').screenshot({ path: 'work/honkoku-adapter-results/score-empty.png' });
   await page.locator('#ocr-engine').selectOption('honkoku-v19');
   await page.locator('.run-full-ocr').click();
-  page.once("dialog", dialog => dialog.accept());
+  // First OCR has no replacement confirmation; do not leave a dialog listener behind.
   await page.locator(".editor-page-ocr").click();
   await expect(page.locator('#ocr-engine')).toBeDisabled();
   await expect(page.locator('.editor-page-ocr')).toBeEnabled();
@@ -102,8 +102,10 @@ test('selected Honkoku request reaches Worker; result provenance stays pinned; a
   await page.locator('#ocr-engine').selectOption('honkoku-v19');
   await page.evaluate(() => { (window as any).scoreProbability = 1; });
   await page.locator('.run-full-ocr').click();
-  page.once("dialog", dialog => dialog.accept());
-  await page.locator(".editor-page-ocr").click();
+  const confirmation = page.waitForEvent("dialog");
+  const recognizeAgain = page.locator(".editor-page-ocr").click();
+  await (await confirmation).accept();
+  await recognizeAgain;
   await expect(page.locator(".editor-page-ocr")).toBeEnabled({ timeout: 150_000 });
   await page.locator("dialog[open] .header-actions .menu-button").click();
   await expect(page.locator('.confidence-ring strong')).toHaveText('100');
@@ -111,8 +113,10 @@ test('selected Honkoku request reaches Worker; result provenance stays pinned; a
   await page.locator('.panel-head').screenshot({ path: 'work/honkoku-adapter-results/score-max.png' });
   await page.evaluate(() => { (window as any).holdHonkoku = true; });
   await page.locator('.run-full-ocr').click();
-  page.once("dialog", dialog => dialog.accept());
-  await page.locator(".editor-page-ocr").click();
+  const abortConfirmation = page.waitForEvent("dialog");
+  const recognizeForAbort = page.locator(".editor-page-ocr").click();
+  await (await abortConfirmation).accept();
+  await recognizeForAbort;
   await expect(page.locator('.cancel-ocr')).toBeVisible();
   await page.locator("dialog[open] .header-actions .menu-button").click();
   await expect(page.locator('#ocr-engine')).toBeEnabled();

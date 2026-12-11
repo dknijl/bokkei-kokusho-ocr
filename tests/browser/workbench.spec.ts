@@ -97,7 +97,6 @@ test.describe("OCR workbench browser smoke tests", () => {
     });
     await page.goto("http://127.0.0.1:5173/ocr/");
     await page.locator("button.run-full-ocr").click();
-    page.once("dialog", dialog => dialog.accept());
     await page.locator(".editor-page-ocr").click();
     await expect(page.locator("button.cancel-ocr")).toBeVisible({ timeout: 10_000 });
     await page.locator("dialog[open] .header-actions .menu-button").click();

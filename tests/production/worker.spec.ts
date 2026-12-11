@@ -23,7 +23,6 @@ test("built application performs real OCR with the emitted worker and WASM asset
   page.on("worker", worker => workers.push(worker.url()));
   await page.goto("./");
   await page.locator(".run-full-ocr").click();
-  page.once("dialog", dialog => dialog.accept());
   await page.locator(".editor-page-ocr").click();
   await expect(page.locator(".editor-page-ocr")).toBeEnabled({ timeout: 150_000 });
   await page.locator("dialog[open] .header-actions .menu-button").click();
