@@ -10,15 +10,16 @@
   import { mapRegion, orderedEdits } from "./lib/ocr/transcription-output";
   import { DEFAULT_NDL_OCR_OPTIONS } from "./lib/ocr/profiles";
 
-  let { page, locale, mode, api, engineId, options, initialLines, onSave, onClose }: {
+  let { page, locale, mode, api, engineId, options, initialLines, hasModelResult = false, onSave, onClose }: {
     page: ViewerPage; locale: Locale; mode: "order" | "region";
     engineId: import("./lib/ocr/types").OcrEngineId;
     options: import("./lib/ocr/profiles").NdlOcrOptions;
-    api?: ApiConnection; initialLines?: OcrLine[];
+    api?: ApiConnection; initialLines?: OcrLine[]; hasModelResult?: boolean;
     onSave: (lines: OcrLine[]) => void; onClose: () => void;
   } = $props();
   const tr = (ja: string, en: string) => locale === "ja" ? ja : en;
-  let rows = $state(untrack(() => (initialLines ?? page.result).map((line, i) => ({ checked: false, order: i + 1, line: $state.snapshot(line) }))));
+  let rows = $state(untrack(() => (initialLines ?? page.result).map((line, i) => ({ checked: false, text: line.text, order: i + 1, line: $state.snapshot(line) }))));
+  const textEdited = $derived(rows.some(row => row.text !== row.line.text));
   let apiRead = $state(false);
   let orderError = $state("");
 
@@ -32,7 +33,13 @@
   }
 
   function applyChanges() {
-    const result = orderedEdits(rows);
+    const result = orderedEdits(rows.map(row => ({
+      order: row.order,
+      line: row.text === row.line.text ? row.line : {
+        id: row.line.id, region: row.line.region, detectionIndex: row.line.detectionIndex,
+        detectionScore: row.line.detectionScore, apiModel: row.line.apiModel, text: row.text,
+      },
+    })));
     if (result.kind === "duplicates") {
       const numbers = result.numbers.join(", ");
       orderError = tr(`読み順の ${numbers} が重複しています。各行に異なる番号を入力してください。`, `Duplicate reading positions: ${numbers}. Give each line a different number.`);
@@ -195,9 +202,10 @@
         }
         if (row) {
           row.line = { ...line, id: row.line.id, region };
+          row.text = line.text;
           row.checked = false;
         } else {
-          rows.push({ checked: false, order: rows.length + 1, line: { ...line, id: crypto.randomUUID(), region } });
+          rows.push({ checked: false, text: line.text, order: rows.length + 1, line: { ...line, id: crypto.randomUUID(), region } });
         }
         if (api) apiRead = true;
         progress = Math.round((index + 1) * 100 / batch.length);
@@ -219,7 +227,7 @@
         <button class="ocr-action" type="button" aria-busy={detecting} disabled={running} onclick={detectRegions}>{detecting ? tr(`検出中 ${progress}%`, `Detecting ${progress}%`) : tr("文字行の範囲を自動検出", "Detect text regions")}</button>
         <button class="ocr-action" type="button" aria-busy={running && !detecting} disabled={running || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? tr(`OCR実行中 ${progress}%`, `Recognizing ${progress}%`) : tr("選択範囲をOCR", "Recognize selected regions")}</button>
       {/if}
-      <button class="ocr-action" type="button" disabled={running || (api && !apiRead) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
+      <button class="ocr-action" type="button" disabled={running || (api && !apiRead && !(hasModelResult && textEdited)) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
       <button class="menu-button" type="button" onclick={() => dialog.close()}>{tr("閉じる", "Close")}</button>
     </div>
     {#if orderError}<p class="order-error" role="alert">{orderError}</p>{/if}
@@ -274,9 +282,14 @@
       {#each rows as row, index (index)}
         <div class="line-edit">
           {#if api && row.line.region}<input type="checkbox" bind:checked={row.checked} disabled={running} aria-label={tr(`範囲${row.order}をAPIで読み取る`, `Recognize region ${row.order} with API`)} />{/if}
-          <label><input type="number" min="1" step="1" oninput={() => (orderError = "")} bind:value={row.order}
+          <input type="number" min="1" step="1" oninput={() => (orderError = "")} bind:value={row.order}
           aria-label={tr(`「${row.line.text}」の読み順`, `Reading order for ${row.line.text}`)} />
-          <span>{row.line.text || tr("判読不能", "Unreadable")}</span></label>
+          {#if mode === "region"}
+            <textarea rows="1" bind:value={row.text} disabled={running} spellcheck="false"
+              aria-label={tr(`${index + 1}行目の翻刻本文`, `Transcription text for line ${index + 1}`)}></textarea>
+          {:else}
+            <span>{row.line.text || tr("判読不能", "Unreadable")}</span>
+          {/if}
           <button class="menu-button" type="button" disabled={running} onclick={() => removeLine(index)}
             aria-label={tr(`「${row.line.text}」の枠と翻刻を削除`, `Delete region and transcription for “${row.line.text}”`)}>{tr("削除", "Delete")}</button>
         </div>
@@ -308,7 +321,8 @@
   .select-region { inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; background: transparent; border: 0; }
   .order-list { max-height: 62dvh; overflow: auto; }
   .line-edit { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
-  .line-edit label { display: flex; align-items: baseline; gap: .7rem; min-width: 0; overflow-wrap: anywhere; }
+  .line-edit span, .line-edit textarea { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .line-edit textarea { font: inherit; padding: .3rem; resize: vertical; field-sizing: content; }
   .line-edit button { flex: none; }
   input[type="number"] { width: 4.5rem; padding: .3rem; }
   .order-error { flex-basis: 100%; margin: 0; color: #902d20; }
