@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { searchTranscriptions, type SearchSource } from "./lib/ocr/transcription-search";
   import copyrightNotice from "../COPYRIGHT?raw";
   import { transcriptionColumns } from "./lib/transcriptions/columns";
   import { readTranscriptionJson } from "./lib/transcriptions/file";
@@ -229,6 +230,32 @@ import {
     if (sample && !entries.has(sample.ocrModel ?? "")) entries.set(sample.ocrModel ?? "", sample);
     return entries;
   });
+  const searchSources = $derived.by(() => {
+    const sources: SearchSource[] = [];
+    if (licenseRestricted) return sources;
+    manifest.pages.forEach((target, index) => {
+      const entries = new Map(importedBooks.get(manifest.url)?.get(target.canvasId));
+      const sample = hasTranscriptionBook && transcriptionBook?.get(target.canvasId);
+      if (sample && !entries.has(sample.ocrModel ?? "")) entries.set(sample.ocrModel ?? "", sample);
+      const live = Boolean(target.result.length || target.ocrEdited);
+      const model = target.ocrEngineLabel ?? target.ocrEngine ?? "";
+      for (const [name, data] of entries) {
+        if (live && name === model) continue;
+        sources.push({ pageIndex: index, canvasId: target.canvasId, label: target.label, model: name, view: "json:" + name, texts: data.lines.map(line => line.body) });
+      }
+      if (live) sources.push({ pageIndex: index, canvasId: target.canvasId, label: target.label, model, view: "live", texts: target.result.map(line => line.text) });
+    });
+    return sources;
+  });
+  const searchResults = $derived(searchTranscriptions(searchSources, query));
+  async function openSearchResult(hit: (typeof searchResults)[number]) {
+    selectPage(hit.pageIndex);
+    selectView(hit.canvasId, hit.view);
+    narrowPane = "ocr";
+    await tick();
+    const column = showImported ? importedColumns.find(column => column.index === hit.lineIndex || column.notes.some(note => note.line === importedLines[hit.lineIndex])) : undefined;
+    selectOcrLine(column?.index ?? hit.lineIndex);
+  }
   const hasLive = $derived(Boolean(page.result.length || page.ocrEdited));
   const liveModel = $derived(page.ocrEngineLabel ?? page.ocrEngine ?? "");
   const models = $derived([...new Set([...variants.keys(), ...(hasLive ? [liveModel] : [])])]);
@@ -257,13 +284,19 @@ import {
     }).catch(() => { cacheMessage = "cacheWriteError"; });
   }
 
-  let editorMode = $state<"order" | "region" | null>(null);
+  let editorOpen = $state(false);
+  let editorModel = $state("");
+  function openOcrEditor() {
+    editorModel = variants.has(recognitionModel) || (hasLive && liveModel === recognitionModel)
+      ? recognitionModel : displayedModel || recognitionModel;
+    editorOpen = true;
+  }
   let canvasTranscription = $derived(variants.get(displayedModel));
   const recognitionModel = $derived.by(() => customApi ? connection.model.trim()
     : t("ja", ocrEngine === "honkoku-v19" ? "ocrEngineHonkoku" : "ocrEngineNdl"));
   const editorLines = $derived.by(() => {
-    const model = editorMode === "order" ? displayedModel : recognitionModel;
-    if (model === liveModel && hasLive && !(editorMode === "order" && showImported)) return page.result;
+    const model = editorModel;
+    if (model === liveModel && hasLive) return page.result;
     // An API can re-read the displayed regions when its model has no saved version yet.
     const saved = variants.get(model) ?? (customApi ? canvasTranscription : undefined);
     if (!saved) return customApi ? page.result : [];
@@ -284,8 +317,8 @@ import {
   const apiInvalid = $derived(customApi && (!validEndpoint(connection.endpoint) || !connection.model.trim() || (!!activeProfile?.encryptedKey && !connection.key)));
   const apiOcrHint = $derived(locale === "ja" ? "接続先とモデルを設定し、OCRの対象を選んでください。" : "Set the endpoint and model, then select the pages or regions to recognize.");
   const apiDescription = $derived(locale === "ja" ? "文字行の画像を設定したAPIに送って翻刻します。" : "Text line images are sent to your configured API for transcription.");
-  function applyTranscriptionEdits(lines: ViewerPage["result"]) {
-    const model = editorMode === "order" ? displayedModel : recognitionModel;
+  function applyTranscriptionEdits(lines: ViewerPage["result"], recognized: boolean) {
+    const model = recognized ? recognitionModel : editorModel;
     if (model !== liveModel) {
       page.ocrIdentity = undefined;
       page.ocrBatchJobId = undefined;
@@ -555,7 +588,7 @@ import {
   }
 
   function selectPage(index: number) {
-    editorMode = null;
+    editorOpen = false;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(index);
@@ -570,7 +603,7 @@ import {
   function movePage(delta: number, pane: typeof narrowPane = "viewer") {
     const nextIndex = Math.min(manifest.pages.length - 1, Math.max(0, pageIndex + delta));
     if (nextIndex === pageIndex) return;
-    editorMode = null;
+    editorOpen = false;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(nextIndex);
@@ -602,7 +635,7 @@ import {
   }
 
   function restoreCanvas(canvasNumber?: number): void {
-    editorMode = null;
+    editorOpen = false;
     resetFullOcrState();
     resetBenchmarkState();
     setSelectedPage(resolveInitialPageIndex({
@@ -737,7 +770,7 @@ import {
         previousCanvasId: sameManifest ? previousCanvasId : undefined,
         storedCanvasId: storedCanvasIdFor(nextManifest.url),
       });
-      editorMode = null;
+      editorOpen = false;
       manifest = nextManifest;
       manifestUrl = nextManifest.url;
       pageIndex = restoredIndex;
@@ -1374,28 +1407,29 @@ import {
                 <span class="toolbar-ocr-label"><span>{t(locale, "cancel")}</span>{#if fullOcrProgress}<b>{fullOcrProgress.percent}%</b>{/if}</span>
               </button>
             {:else}
-              <button type="button" class="toolbar-ocr-button run-full-ocr" disabled={apiInvalid || batchRunning || page.ocrAvailability === "unsupported"} onclick={() => void runFullPageOcr()}>{t(locale, "runPage")}</button>
+              <button type="button" class="toolbar-ocr-button run-full-ocr" disabled={batchRunning || !page.image} onclick={openOcrEditor}>{t(locale, "runPage")}</button>
             {/if}
           </section>
           <div class="ocr-edit-actions">
-            <button type="button" class="ocr-action" disabled={batchRunning || fullOcrRunning || !page.image || apiInvalid} onclick={() => (editorMode = "region")}>{page.ocrEngine ? (locale === "ja" ? "範囲を選んで追加OCR" : "OCR additional regions") : (locale === "ja" ? "範囲を選んでOCR" : "OCR selected regions")}</button>
             {#if page.ocrEngine || variants.size}
-              <button type="button" class="ocr-action" disabled={batchRunning || fullOcrRunning || !displayedLineCount} onclick={() => (editorMode = "order")}>{locale === "ja" ? "翻刻箇所の順番を変更" : "Change transcription order"}</button>
               <button type="button" class="ocr-action" disabled={fullOcrRunning || batchRunning} onclick={() => downloadModelArchive(manifest, new Map([[page.canvasId, variants]]), page.canvasId).catch(error => { fullOcrError = error; })}>{locale === "ja" ? "このコマの翻刻を保存（TXT・JSON）" : "Download this page (TXT and JSON)"}</button>
             {/if}
             {#if importedBooks.get(manifest.url)?.size}
               <button type="button" class="ocr-action" onclick={() => downloadModelArchive(manifest, importedBooks.get(manifest.url)!).catch(error => { fullOcrError = error; })}>{locale === "ja" ? "全コマ・全モデルの翻刻を保存（ZIP）" : "Save all canvases and models (ZIP)"}</button>
             {/if}
           </div>
+
+        </div>
+
+        {#snippet batchZoom()}
           <div class="zoom-control">
             <button type="button" onclick={() => adjustZoom(-ZOOM_STEP)} disabled={zoom <= MIN_ZOOM} aria-label={t(locale, "zoomOut")}>−</button>
             <input id="viewer-zoom" name="zoom" aria-label={t(locale, "zoomLevel")} type="range" min={MIN_ZOOM} max={MAX_ZOOM} step="1" bind:value={zoom} />
             <button type="button" onclick={() => adjustZoom(ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label={t(locale, "zoomIn")}>＋</button>
             <output for="viewer-zoom">{zoom}%</output>
           </div>
-        </div>
-
-        <BatchOcr api={customApi ? connection : undefined} {apiInvalid} includeAdjacent={!!fullscreenElement} {manifest} engineId={ocrEngine} options={activeOcrOptions()} currentCanvasId={page.canvasId} singleRunning={fullOcrRunning} {locale}
+        {/snippet}
+        <BatchOcr controls={batchZoom} api={customApi ? connection : undefined} {apiInvalid} includeAdjacent={!!fullscreenElement} {manifest} engineId={ocrEngine} options={activeOcrOptions()} currentCanvasId={page.canvasId} singleRunning={fullOcrRunning} {locale}
           onBusy={(value) => { batchRunning = value; }}
           onPageResult={(url, sourcePage, result, jobId, restored) => {
             if (url !== manifest.url) return;
@@ -1515,6 +1549,19 @@ import {
       </div>
 
       {#if panelTab === "text"}
+        {#if query.trim()}
+          <section class="transcription-search-results" aria-label={locale === "ja" ? "全コマの検索結果" : "Search results across all canvases"}>
+            <p role="status">{locale === "ja" ? `全コマ・全モデルから ${searchResults.length}件` : `${searchResults.length} results across all canvases and models`}</p>
+            <div class="search-result-list">
+              {#each searchResults as hit (JSON.stringify([hit.canvasId, hit.view, hit.lineIndex]))}
+                <button type="button" disabled={fullOcrRunning} onclick={() => void openSearchResult(hit)}>
+                  <small>{locale === "ja" ? `コマ ${hit.pageIndex + 1}` : `Canvas ${hit.pageIndex + 1}`} · {hit.model || (locale === "ja" ? "モデル不明" : "Unknown model")}</small>
+                  <span>{hit.text}</span>
+                </button>
+              {/each}
+            </div>
+          </section>
+        {/if}
         <div class="transcription" aria-label={t(locale, "transcriptionResult")}>
           <div class="text-viewport" class:screen-filling={!!textViewport && fullscreenElement === textViewport} bind:this={textViewport}>
           {#if textViewport && fullscreenElement === textViewport}
@@ -1694,11 +1741,25 @@ import {
     <CustomApiSettings profile={editingProfile} initialKey={editingProfile ? sessionKeys.get(profileId(editingProfile)) ?? "" : ""} {locale}
       onSave={saveApi} onUnlock={(profile, key) => { selectApi(profile, key); settingsOpen = false; }} onClose={() => settingsOpen = false} />
   {/if}
-  {#if editorMode && !licenseRestricted}
+  {#if editorOpen && !licenseRestricted}
     {#key page.canvasId}
-      <OcrEditor {page} {locale} engineId={ocrEngine} options={activeOcrOptions()} mode={editorMode} api={customApi && editorMode === "region" ? connection : undefined}
-        initialLines={editorLines} hasModelResult={variants.has(recognitionModel) || (hasLive && liveModel === recognitionModel)} onClose={() => (editorMode = null)}
-        onSave={applyTranscriptionEdits} />
+      <OcrEditor {page} {locale} engineId={ocrEngine} options={activeOcrOptions()} api={customApi ? connection : undefined}
+        modelValue={activeProfile ? profileId(activeProfile) : ocrEngine}
+        modelChoices={[
+          ...OCR_ENGINES.map(engine => ({ value: engine.id, label: t(locale, engine.labelKey), disabled: engine.id === 'honkoku-v19' && !honkokuAvailable })),
+          ...apiProfiles.map(profile => ({ value: profileId(profile), label: profile.name + (apiProfiles.some(other => other !== profile && other.name === profile.name) ? ` · ${profile.model} (${new URL(profile.endpoint).host})` : "") })),
+        ]}
+        onModelChange={(event, recognized) => {
+          if (recognized) editorModel = recognitionModel;
+          changeOcrEngine(event);
+        }}
+        initialLines={editorLines} ocrDisabled={apiInvalid || page.ocrAvailability === "unsupported"} onClose={() => (editorOpen = false)}
+        onRunPage={async () => {
+          await runFullPageOcr();
+          if (fullOcrError) throw fullOcrError;
+          editorModel = recognitionModel;
+          return $state.snapshot(editorLines);
+        }} onCancelPage={cancelFullOcr} onSave={applyTranscriptionEdits} />
     {/key}
   {/if}
   {#if pickerOpen}

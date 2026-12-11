@@ -10,17 +10,19 @@
   import { mapRegion, orderedEdits } from "./lib/ocr/transcription-output";
   import { DEFAULT_NDL_OCR_OPTIONS } from "./lib/ocr/profiles";
 
-  let { page, locale, mode, api, engineId, options, initialLines, hasModelResult = false, onSave, onClose }: {
-    page: ViewerPage; locale: Locale; mode: "order" | "region";
+  let { page, locale, api, engineId, options, initialLines, modelValue, modelChoices, onModelChange, ocrDisabled = false, onRunPage, onCancelPage, onSave, onClose }: {
+    page: ViewerPage; locale: Locale;
     engineId: import("./lib/ocr/types").OcrEngineId;
     options: import("./lib/ocr/profiles").NdlOcrOptions;
-    api?: ApiConnection; initialLines?: OcrLine[]; hasModelResult?: boolean;
-    onSave: (lines: OcrLine[]) => void; onClose: () => void;
+    api?: ApiConnection; initialLines?: OcrLine[]; ocrDisabled?: boolean;
+    modelValue: string; modelChoices: { value: string; label: string; disabled?: boolean }[];
+    onModelChange: (event: Event, recognized: boolean) => void;
+    onRunPage: () => Promise<OcrLine[]>; onCancelPage: () => void;
+    onSave: (lines: OcrLine[], recognized: boolean) => void; onClose: () => void;
   } = $props();
   const tr = (ja: string, en: string) => locale === "ja" ? ja : en;
   let rows = $state(untrack(() => (initialLines ?? page.result).map((line, i) => ({ checked: false, text: line.text, order: i + 1, line: $state.snapshot(line) }))));
-  const textEdited = $derived(rows.some(row => row.text !== row.line.text));
-  let apiRead = $state(false);
+  let recognized = $state(false);
   let orderError = $state("");
 
   function removeLine(index: number) {
@@ -154,7 +156,7 @@
       "読み順に欠番があります。指定した順番を保ったまま、1からの連番に詰めて反映しますか？",
       "Some reading positions are missing. Keep the specified order and renumber the lines consecutively from 1?",
     ))) return;
-    onSave($state.snapshot(result.lines));
+    onSave($state.snapshot(result.lines), recognized);
     dialog.close();
   }
   let dialog: HTMLDialogElement;
@@ -170,7 +172,7 @@
   let progress = $state(0);
   let controller: AbortController | undefined;
   onMount(() => dialog.showModal());
-  onDestroy(() => controller?.abort());
+  onDestroy(() => { controller?.abort(); onCancelPage(); });
 
   function dragScroll(viewport: HTMLElement) {
     let grip: { pointer: number; x: number; y: number; left: number; top: number } | null = null;
@@ -270,6 +272,25 @@
       running = false;
     }
   }
+  async function recognizePage() {
+    if (running) return;
+    if ((rows.length || pending.length) && !window.confirm(tr(
+      "ページ全体を読み取り直します。この画面の本文・順序・範囲を置き換えますか？",
+      "Recognize the entire page again and replace the text, order and regions in this editor?",
+    ))) return;
+    running = true;
+    message = tr("ページ全体をOCR実行中…", "Recognizing the entire page…");
+    try {
+      const lines = await onRunPage();
+      rows = lines.map((line, index) => ({ checked: false, text: line.text, order: index + 1, line }));
+      pending = [];
+      recognized = true;
+      message = tr(`${lines.length}行を読み取り、保存しました。`, `Recognized and saved ${lines.length} lines.`);
+    } catch (error) {
+      message = localizeError(error, locale);
+    } finally { running = false; }
+  }
+
   async function recognize() {
     if (running) return;
     const selected = rows.filter(row => api && row.checked && row.line.region);
@@ -308,7 +329,7 @@
         } else {
           rows.push({ checked: false, text: line.text, order: rows.length + 1, line: { ...line, id: crypto.randomUUID(), region } });
         }
-        if (api) apiRead = true;
+        recognized = true;
         progress = Math.round((index + 1) * 100 / batch.length);
         pending = pending.filter(item => item.id !== id);
       }
@@ -321,36 +342,39 @@
 
 <dialog bind:this={dialog} onclose={onClose} aria-labelledby="ocr-edit-title">
   <header>
-    <h2 id="ocr-edit-title">{mode === 'order' ? tr("翻刻箇所の順番を変更", "Change transcription order") : tr("範囲を選んで追加OCR", "Recognize a missing line")} · {page.label}</h2>
+    <h2 id="ocr-edit-title">{tr("このページをOCR", "OCR this page")} · {page.label}</h2>
     {#if api}<small>{api.model} · {new URL(api.endpoint).host}</small>{/if}
+    <label class="editor-model">{tr("OCRモデル", "OCR model")}
+      <select value={modelValue} disabled={running} onchange={(event) => { onModelChange(event, recognized); recognized = false; }}>
+        {#each modelChoices as model (model.value)}
+          <option value={model.value} disabled={model.disabled}>{model.label}</option>
+        {/each}
+      </select>
+    </label>
     <div class="header-actions">
-      {#if mode === "region"}
+      <button class="ocr-action editor-page-ocr" type="button" disabled={running || ocrDisabled} aria-busy={running && !detecting} onclick={recognizePage}>{tr("ページ全体をOCR", "Recognize entire page")}</button>
         <button class="ocr-action" type="button" aria-busy={detecting} disabled={running} onclick={detectRegions}>{detecting ? tr(`検出中 ${progress}%`, `Detecting ${progress}%`) : tr("文字行の範囲を自動検出", "Detect text regions")}</button>
-        <button class="ocr-action" type="button" aria-busy={running && !detecting} disabled={running || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? tr(`OCR実行中 ${progress}%`, `Recognizing ${progress}%`) : tr("選択範囲をOCR", "Recognize selected regions")}</button>
-      {/if}
-      <button class="ocr-action" type="button" disabled={running || (api && !apiRead && !(hasModelResult && textEdited)) || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{mode === "region" ? tr("AI OCR結果を反映", "Apply AI OCR results") : tr("修正を反映", "Apply changes")}</button>
+        <button class="ocr-action" type="button" aria-busy={running && !detecting} disabled={running || ocrDisabled || (!pending.length && !rows.some(row => row.checked))} onclick={recognize}>{running && !detecting ? tr(`OCR実行中 ${progress}%`, `Recognizing ${progress}%`) : tr("選択範囲をOCR", "Recognize selected regions")}</button>
+      <button class="ocr-action" type="button" disabled={running || pending.length > 0 || rows.some(row => row.checked) || (!rows.length && !page.result.length)} onclick={applyChanges}>{tr("修正を反映", "Apply changes")}</button>
       <button class="menu-button" type="button" onclick={() => dialog.close()}>{tr("閉じる", "Close")}</button>
     </div>
     {#if orderError}<p class="order-error" role="alert">{orderError}</p>{/if}
   </header>
   <div class="edit-body">
     <section>
-      <p>{mode === "region" ? tr("自動検出するか、画像をドラッグして行を追加してください。不要な枠を削除してから「選択範囲をOCR」を押します。", "Detect text regions or drag to add a line. Remove unwanted boxes, then choose “Recognize selected regions”.") : tr("枠の番号と画像を見比べて、右の一覧で読み順を指定してください。", "Use the numbered regions to set the reading order in the list.")}</p>
-      {#if mode === "region"}
+      <p>{tr("画像上で範囲を選ぶか、自動検出してOCRできます。右の一覧で本文と読み順を修正してください。", "Select regions on the image or detect them automatically for OCR. Edit the text and reading order in the list.")}</p>
         <div class="zoom-tools">
           <label>{tr("画像倍率", "Image zoom")} <input type="range" min="25" max="400" step="5" bind:value={zoom} /></label>
           <output>{zoom}%</output>
           <button class="menu-button" type="button" onclick={() => zoom = 100}>{tr("幅に合わせる", "Fit width")}</button>
           <button class="menu-button" type="button" aria-pressed={pan} onclick={() => pan = !pan}>{tr("スクロールモード", "Scroll mode")}</button>
         </div>
-      {/if}
-      <div class:viewport={mode === "region"} class:pan use:dragScroll>
+      <div class="viewport" class:pan use:dragScroll>
       <div class="page-image" style:width={zoom + "%"}>
         <img src={page.image} alt={tr("編集するコマ", "Canvas being edited")} draggable="false" />
         {#each rows as row, index (row)}
           {#if row.line.region}<span class="box" style={boxStyle(row.line.region)}><b>{row.order ?? "?"}</b></span>{/if}
         {/each}
-        {#if mode === "region"}
           {#if !pan}<button class="select-region" type="button" aria-label={tr("OCRする1行の領域を選択", "Select the line region")}
             onpointerdown={start} onpointermove={drag} onpointerup={finish}
             onpointercancel={() => { anchor = null; selection = null; }}></button>{/if}
@@ -358,12 +382,10 @@
             <span class="box selected" style={boxStyle(item.region)}><b>{tr(`範囲${index + 1}`, `Region ${index + 1}`)}</b></span>
           {/each}
           {#if selection}<span class="box selected" style={boxStyle(selection)}></span>{/if}
-        {/if}
       </div>
       </div>
     </section>
     <section class="order-list">
-      {#if mode === "region"}
         {#if pending.length}
           <div class="pending-list">
             {#each pending as item, index (item.id)}
@@ -372,16 +394,13 @@
           </div>
         {/if}
         <p role="status">{message}</p>
-      {/if}
       {#if api && rows.some(row => row.line.region)}
         <label><input type="checkbox" disabled={running} checked={rows.every(row => !row.line.region || row.checked)}
           onchange={e => { for (const row of rows) row.checked = !!row.line.region && e.currentTarget.checked; }} />{tr("既存の範囲をすべて選択", "Select all existing regions")}</label>
       {/if}
       {#if rows.some(row => row.line.text.trim())}
-        <p>{mode === "order"
-          ? tr("本文を修正し、右端のアイコンをドラッグして並び替えられます。番号は自動で更新されます。アイコンにフォーカスすると上下キーでも移動できます。",
-            "Edit the text and drag the handle on the right to reorder lines. Numbers update automatically. You can also focus a handle and use the Up and Down arrow keys.")
-          : tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
+        <p>{tr("本文を修正し、右端のアイコンをドラッグして並び替えられます。番号は自動で更新されます。アイコンにフォーカスすると上下キーでも移動できます。",
+            "Edit the text and drag the handle on the right to reorder lines. Numbers update automatically. You can also focus a handle and use the Up and Down arrow keys.")}</p>
       {/if}
       {#each rows as row, index (row)}
         <div class="line-edit" class:reordering={draggingRow === row}>
@@ -392,12 +411,10 @@
               aria-label={tr(`${index + 1}行目の翻刻本文`, `Transcription text for line ${index + 1}`)}></textarea>
           <button class="menu-button" type="button" disabled={running} onclick={() => removeLine(index)}
             aria-label={tr(`「${row.line.text}」の枠と翻刻を削除`, `Delete region and transcription for “${row.line.text}”`)}>{tr("削除", "Delete")}</button>
-          {#if mode === "order"}
             <button class="menu-button reorder-handle" type="button" disabled={running} use:reorderHandle={row}
               aria-label={tr(`${index + 1}行目を並び替え`, `Reorder line ${index + 1}`)}
               title={tr("ドラッグ、または上下キーで移動", "Drag, or use the Up and Down arrow keys")}
               ><span aria-hidden="true">⠿</span></button>
-          {/if}
         </div>
       {/each}
     </section>
@@ -471,6 +488,8 @@
   @media (prefers-reduced-motion: reduce) {
     .header-actions button[aria-busy="true"]::before { animation: none; }
   }
+  .editor-model { display: flex; align-items: center; gap: .5rem; font-size: .875rem; font-weight: 700; }
+  .editor-model select { max-width: 24rem; min-height: 2.5rem; padding: .5rem; border: 1px solid #799b96; background: #f7f4e9; color: #235f59; font: inherit; }
   .header-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
   @media (max-width: 700px) { .edit-body { grid-template-columns: minmax(0,1fr); } .order-list { max-height: 30dvh; } }
 </style>

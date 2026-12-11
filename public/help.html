@@ -21,7 +21,7 @@
 <section id="read"><h2>2. 画像と翻刻を見比べる</h2><ol>
 <li><h3>見たいコマへ移る</h3><p>画像下の「↑前」で前のコマへ、「後↓」で次のコマへ移ります。サムネイルから直接選ぶこともできます。中央のコマ番号が変わり、画像と右の翻刻欄が一緒に切り替わります。</p><img src="manual-images/ja-page.png" alt="見たいコマへ移る" width="290" height="52" loading="lazy"></li>
 <li><h3>原本の文字と重ねて比べる</h3><p>ツールバーの「翻刻を重ねて表示」で重ね表示を切り替えます。オンのときは翻刻が原本の対応する行に重なります。「＋」で拡大、画像右上の全画面ボタンで大きく表示できます。</p><img src="manual-images/ja-overlay.png" alt="原本の文字と重ねて比べる" width="318" height="478" loading="lazy"></li>
-<li><h3>右欄で本文を読む</h3><p>「翻刻」タブで右から左に本文を読みます。「認識結果を検索」に語を入れると一致する行が強調されます。文字サイズの「＋」「−」で本文の文字サイズを調整できます。狭い画面では画像と読取結果のタブを切り替えます。</p><img src="manual-images/ja-result.png" alt="右欄で本文を読む" width="349" height="428" loading="lazy"></li>
+<li><h3>右欄で本文を読む</h3><p>「翻刻」タブで右から左に本文を読みます。「全コマの翻刻を検索」に語を入れると、現在の資料の翻刻済み全コマ・全モデルから検索します。コマ番号・モデル名・本文を一覧表示し、結果を押すと該当コマの翻刻へ移動します。一致する行は強調されます。文字サイズの「＋」「−」で本文の文字サイズを調整できます。狭い画面では画像と読取結果のタブを切り替えます。</p><img src="manual-images/ja-result.png" alt="右欄で本文を読む" width="349" height="428" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="fullscreen"><h2>3. 全画面でコマと翻刻モデルを切り替える</h2><ol>
 <li><h3>画像を全画面で比較する</h3><p>画像右上の全画面ボタンを押します。同じコマに複数の翻刻があれば、右上のモデル名の両側にある ← → またはキーボードの左右キーで切り替えられます。「翻刻を重ねて表示」で、選んだモデルの文字を原本に重ねます。</p><img src="manual-images/ja-fullscreen-image.png" alt="画像を全画面で比較する" width="1469" height="360" loading="lazy"></li>
@@ -33,24 +33,24 @@
 <li><h3>コマごとにモデルを選ぶ</h3><p>モデル名が記録された別のJSONを同じコマに読み込み、「表示モデル」で比べたい結果を選びます。本文と重ね表示が切り替わります。モデル名のないJSONは「モデル不明（JSON）」と表示されます。</p><img src="manual-images/ja-source.png" alt="コマごとにモデルを選ぶ" width="194" height="30" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="ocr"><h2>5. 端末内で1コマを翻刻する</h2><ol>
-<li><h3>モデルを選んで開始する</h3><p>翻刻したいコマを開き、「OCRモデル」でNDL古典籍OCR-Liteまたはみんなで翻刻OCR v19を選びます。最初は処理プロファイルを「標準」にして「このページをOCR」を押します。初回はモデルが読み込まれます。</p><img src="manual-images/ja-run.png" alt="モデルを選んで開始する" width="983" height="131" loading="lazy"></li>
+<li><h3>モデルを選んで開始する</h3><p>翻刻したいコマを開き、「OCRモデル」でNDL古典籍OCR-Liteまたはみんなで翻刻OCR v19を選びます。最初は処理プロファイルを「標準」にして「このページをOCR」で編集画面を開き、「ページ全体をOCR」を押します。編集画面内の「OCRモデル」でもモデルを切り替えられます。切り替えても編集中の本文は保持されます。初回はモデルが読み込まれます。ページ全体のOCR結果は自動保存され、同じ画面で本文と順序を修正できます。</p><img src="manual-images/ja-run.png" alt="モデルを選んで開始する" width="200" height="36" loading="lazy"></li>
 <li><h3>原本と照合する</h3><p>処理が終わると読取結果に行が並びます。「OCR領域」で画像の枠を表示し、文字と枠を確かめます。スコアが高い行も原本と見比べてください。別のモデルで実行すると、そのモデルの翻刻が同じコマに加わります。同じモデルの修正前の版も残したい場合は、先にZIPを保存してください。</p><img src="manual-images/ja-read.png" alt="原本と照合する" width="349" height="428" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="regions"><h2>6. 範囲を追加し、本文と読み順を直す</h2><ol>
 <li><h3>画像を拡大して目的の行を探す</h3><p>範囲選択画面で「画像倍率」を動かします。「スクロールモード」をオンにすると手のひらで画像をドラッグできます。目的の行が見えたらオフにして枠を描きます。「幅に合わせる」で元の倍率に戻ります。</p><img src="manual-images/ja-zoom.png" alt="画像を拡大して目的の行を探す" width="570" height="30" loading="lazy"></li>
-<li><h3>抜けた行を囲む</h3><p>「範囲を選んでOCR」（処理済みのコマでは「範囲を選んで追加OCR」）を押します。「文字行の範囲を自動検出」で候補を出すか、画像をドラッグして1行ずつ枠を追加します。削除した枠の番号は詰まり、画像と削除ボタンの番号がそろいます。</p><img src="manual-images/ja-box.png" alt="抜けた行を囲む" width="1280" height="704" loading="lazy"></li>
-<li><h3>選んだ範囲を翻刻する</h3><p>不要な枠を削除して「選択範囲をOCR」を押します。読み取った本文が右側の一覧に表示されます。</p><img src="manual-images/ja-applied.png" alt="選んだ範囲を翻刻する" width="720" height="250" loading="lazy"></li>
-<li><h3>原画像を見ながら本文を直す</h3><p>画像の枠番号と右側の行番号を照合し、その行の本文欄をクリックして修正します。「AI OCR結果を反映」で修正した本文を保存します。「閉じる」を押すと、今回の変更を取り消して元のコマに戻ります。</p><img src="manual-images/ja-edit-line.png" alt="原画像を見ながら本文を直す" width="410" height="36" loading="lazy"></li>
-<li><h3>本文と読み順を直す</h3><p>「翻刻箇所の順番を変更」を開くと、本文を直接編集できます。右端のアイコンを上下にドラッグすると、行が移動し、一覧と画像の番号が自動で更新されます。アイコンにフォーカスして上下キーでも移動できます。誤検出は「削除」で取り除きます。「修正を反映」で保存し、「閉じる」で今回の変更を取り消します。</p><img src="manual-images/ja-rows.png" alt="本文と読み順を直す" width="410" height="40" loading="lazy"></li>
+<li><h3>抜けた行を囲む</h3><p>「このページをOCR」を押して編集画面を開きます。「文字行の範囲を自動検出」で候補を出すか、画像をドラッグして1行ずつ枠を追加します。削除した枠の番号は詰まり、画像と削除ボタンの番号がそろいます。</p><img src="manual-images/ja-box.png" alt="抜けた行を囲む" width="1280" height="680" loading="lazy"></li>
+<li><h3>選んだ範囲を翻刻する</h3><p>不要な枠を削除して「選択範囲をOCR」を押します。読み取った本文が右側の一覧に表示されます。</p><img src="manual-images/ja-applied.png" alt="選んだ範囲を翻刻する" width="521" height="30" loading="lazy"></li>
+<li><h3>原画像を見ながら本文を直す</h3><p>画像の枠番号と右側の行番号を照合し、その行の本文欄をクリックして修正します。「修正を反映」で修正した本文を保存します。「閉じる」を押すと、今回の変更を取り消して元のコマに戻ります。</p><img src="manual-images/ja-edit-line.png" alt="原画像を見ながら本文を直す" width="410" height="40" loading="lazy"></li>
+<li><h3>本文と読み順を直す</h3><p>「このページをOCR」を開くと、本文を直接編集できます。右端のアイコンを上下にドラッグすると、行が移動し、一覧と画像の番号が自動で更新されます。アイコンにフォーカスして上下キーでも移動できます。誤検出は「削除」で取り除きます。「修正を反映」で保存し、「閉じる」で今回の変更を取り消します。</p><img src="manual-images/ja-rows.png" alt="本文と読み順を直す" width="410" height="40" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="api"><h2>7. 独自AIの接続を設定する</h2><ol>
 <li><h3>接続先とAPIキーを入力する</h3><p>「OCRモデル」で「＋ 独自AI APIを追加」を選ぶと設定画面が開きます。プロバイダの表示名を入力すると、保存後にその名前でモデルを選べます。利用先を選び、そこで発行したAPIキーを入力します。「その他（OpenAI互換）」では、たとえば http://localhost:8888/v1 を入力します。キーが不要なサーバーではAPI Key欄を空にできます。ローカルIPとlocalhostにはHTTPも使えますが、通信は平文です。</p><img src="manual-images/ja-connection.png" alt="接続先とAPIキーを入力する" width="544" height="378" loading="lazy"></li>
 <li><h3>画像対応モデルを選び、設定を保存する</h3><p>モデル一覧がある接続先では「一覧を更新」を押し、画像入力に対応するモデルを選びます。一覧にないモデルは「画像対応モデルID」に直接入力できます。「接続設定を保存」を押し、キーを保存する場合は12文字以上のパスフレーズで暗号化します。</p><img src="manual-images/ja-model-id.png" alt="画像対応モデルを選び、設定を保存する" width="544" height="338" loading="lazy"></li>
-<li><h3>範囲選択画面を開く</h3><p>再読み込み後に保存済みの接続を使う場合は「APIキーのロックを解除」でパスフレーズを入力します。「このページをOCR」「全コマをOCR」は文字行を自動検出し、各行の画像をAPIに送ります。行を指定するには「範囲を選んでOCR」を押します。</p><img src="manual-images/ja-api-run.png" alt="範囲選択画面を開く" width="983" height="131" loading="lazy"></li>
+<li><h3>範囲選択画面を開く</h3><p>再読み込み後に保存済みの接続を使う場合は「APIキーのロックを解除」でパスフレーズを入力します。「このページをOCR」で編集画面を開きます。「ページ全体をOCR」は文字行を自動検出して各行の画像をAPIに送ります。送信する行を自分で選ぶ場合は画像上で範囲を指定します。</p><img src="manual-images/ja-api-run.png" alt="範囲選択画面を開く" width="200" height="36" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="api-result"><h2>8. 独自AIで選んだ行を翻刻する</h2><ol>
-<li><h3>送る範囲を確認する</h3><p>既存の行は一覧でチェックします。新しい行はドラッグするか「文字行の範囲を自動検出」で追加できます。画像と枠を照合し、余分な候補を削除します。</p><img src="manual-images/ja-api-box.png" alt="送る範囲を確認する" width="1280" height="704" loading="lazy"></li>
-<li><h3>送信して結果を反映する</h3><p>「選択範囲をOCR」を押すと、選んだ画像がブラウザから設定した接続先へ送られます。利用料金は接続先の契約に従います。応答後は右側の本文欄で誤字を修正し、「AI OCR結果を反映」を押して元のコマへ戻ります。</p><img src="manual-images/ja-regions.png" alt="送信して結果を反映する" width="440" height="30" loading="lazy"></li>
+<li><h3>送る範囲を確認する</h3><p>既存の行は一覧でチェックします。新しい行はドラッグするか「文字行の範囲を自動検出」で追加できます。画像と枠を照合し、余分な候補を削除します。</p><img src="manual-images/ja-api-box.png" alt="送る範囲を確認する" width="1280" height="680" loading="lazy"></li>
+<li><h3>送信して結果を反映する</h3><p>「選択範囲をOCR」を押すと、選んだ画像がブラウザから設定した接続先へ送られます。利用料金は接続先の契約に従います。応答後は右側の本文欄で誤字を修正し、「修正を反映」を押して元のコマへ戻ります。</p><img src="manual-images/ja-regions.png" alt="送信して結果を反映する" width="521" height="30" loading="lazy"></li>
 <li><h3>応答が得られないとき</h3><p>「接続設定」から「使い方・ヘルプ」を開き、URL、キーの利用権限、モデルID、画像入力への対応を確認します。401・403ならキーとモデルの権限を確認します。ローカル接続では、エラーに表示される墨景のオリジンをサーバーで許可し、ブラウザのローカルネットワーク権限も確認してください。設定を直してから範囲を選び直します。</p><img src="manual-images/ja-api-help.png" alt="応答が得られないとき" width="544" height="726" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="character"><h2>9. 一文字を拡大して調べる</h2><ol>

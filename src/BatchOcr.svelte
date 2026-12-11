@@ -14,7 +14,8 @@
   import { batchProgress, type BatchPhase } from "./lib/ocr/batch-progress";
   import { t, type Locale } from "./lib/i18n";
 
-  let { manifest, includeAdjacent, api, apiInvalid, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
+  let { controls, manifest, includeAdjacent, api, apiInvalid, engineId, options, currentCanvasId, singleRunning, locale, onBusy, onPageResult }: {
+    controls?: import("svelte").Snippet;
     api?: ApiConnection;
     apiInvalid: boolean;
     manifest: ViewerManifest;
@@ -168,8 +169,9 @@
     {#if job && job.completed > 0}
       <button type="button" class="ocr-action batch-export" disabled={running || exporting} onclick={() => void exportZip()}>{exporting ? label("ZIPを生成中…", "Creating ZIP…") : label("全コマの翻刻を保存（ZIP）", "Save processed canvases as ZIP")}</button>
     {/if}
-    {#if job}<span class="batch-model">{label("保存ジョブのモデル", "Saved job model")}: {job.identity?.engineLabel ?? 'NDL古典籍OCR-Lite'}</span>{/if}
+    {@render controls?.()}
   </div>
+    {#if job}<span class="batch-model">{label("保存ジョブのモデル", "Saved job model")}: {job.identity?.engineLabel ?? 'NDL古典籍OCR-Lite'}</span>{/if}
   {#if job && status}
     <div class="batch-status">
       <div class="batch-summary" role="status" aria-live="polite" aria-atomic="true">
@@ -213,7 +215,10 @@
   .batch-ocr { border-bottom: 1px solid #dedbd3; padding: 6px 12px; background: #f9f8f4; color: #342f29; font-size: 12px; }
   .batch-actions { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
   .batch-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; }
-  .batch-model { margin-inline-start: auto; }
+  .batch-model { display: block; margin-top: 4px; }
+  .batch-actions :global(.zoom-control) { color: #53645c; flex-shrink: 0; }
+  .batch-actions :global(.zoom-control button) { color: #235f59; }
+  .batch-actions :global(.zoom-control input) { accent-color: #238d8c; }
   .batch-summary, .batch-detail { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
   .batch-phase { font-weight: 700; }
   .batch-phase.complete { color: #245335; }
