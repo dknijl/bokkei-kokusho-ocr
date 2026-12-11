@@ -41,7 +41,7 @@
 <li><h3>抜けた行を囲む</h3><p>「範囲を選んでOCR」（処理済みのコマでは「範囲を選んで追加OCR」）を押します。「文字行の範囲を自動検出」で候補を出すか、画像をドラッグして1行ずつ枠を追加します。削除した枠の番号は詰まり、画像と削除ボタンの番号がそろいます。</p><img src="manual-images/ja-box.png" alt="抜けた行を囲む" width="1280" height="704" loading="lazy"></li>
 <li><h3>選んだ範囲を翻刻する</h3><p>不要な枠を削除して「選択範囲をOCR」を押します。読み取った本文が右側の一覧に表示されます。</p><img src="manual-images/ja-applied.png" alt="選んだ範囲を翻刻する" width="720" height="250" loading="lazy"></li>
 <li><h3>原画像を見ながら本文を直す</h3><p>画像の枠番号と右側の行番号を照合し、その行の本文欄をクリックして修正します。「AI OCR結果を反映」で修正した本文を保存します。「閉じる」を押すと、今回の変更を取り消して元のコマに戻ります。</p><img src="manual-images/ja-edit-line.png" alt="原画像を見ながら本文を直す" width="410" height="36" loading="lazy"></li>
-<li><h3>誤検出を除き、順番を整える</h3><p>「翻刻箇所の順番を変更」を開きます。行の数字を1から読み順に入力し、誤検出はその行の「削除」を押します。「修正を反映」を押すと、並び順が変わり、削除した行は枠と本文が一緒に消えます。</p><img src="manual-images/ja-rows.png" alt="誤検出を除き、順番を整える" width="435" height="230" loading="lazy"></li>
+<li><h3>本文と読み順を直す</h3><p>「翻刻箇所の順番を変更」を開くと、本文を直接編集できます。右端のアイコンを上下にドラッグすると、行が移動し、一覧と画像の番号が自動で更新されます。アイコンにフォーカスして上下キーでも移動できます。誤検出は「削除」で取り除きます。「修正を反映」で保存し、「閉じる」で今回の変更を取り消します。</p><img src="manual-images/ja-rows.png" alt="本文と読み順を直す" width="410" height="40" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="api"><h2>7. 独自AIの接続を設定する</h2><ol>
 <li><h3>接続先とAPIキーを入力する</h3><p>「OCRモデル」で「＋ 独自AI APIを追加」を選ぶと設定画面が開きます。プロバイダの表示名を入力すると、保存後にその名前でモデルを選べます。利用先を選び、そこで発行したAPIキーを入力します。「その他（OpenAI互換）」では、たとえば http://localhost:8888/v1 を入力します。キーが不要なサーバーではAPI Key欄を空にできます。ローカルIPとlocalhostにはHTTPも使えますが、通信は平文です。</p><img src="manual-images/ja-connection.png" alt="接続先とAPIキーを入力する" width="544" height="378" loading="lazy"></li>

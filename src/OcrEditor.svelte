@@ -32,6 +32,107 @@
     orderError = "";
   }
 
+  let draggingRow = $state<(typeof rows)[number] | null>(null);
+  let dragPreview = $state<{ left: number; top: number; width: number; height: number } | null>(null);
+
+  function moveRow(row: (typeof rows)[number], destination: number) {
+    const source = rows.indexOf(row);
+    if (source < 0 || destination < 0 || destination >= rows.length || source === destination) return;
+    rows.splice(source, 1);
+    rows.splice(destination, 0, row);
+    rows.forEach((item, index) => { item.order = index + 1; });
+    orderError = "";
+  }
+
+  function reorderHandle(button: HTMLButtonElement, row: (typeof rows)[number]) {
+    let pointer: number | null = null;
+    let offset = { x: 0, y: 0 };
+    let originalRows: { row: (typeof rows)[number]; order: number }[] = [];
+    const list = button.closest(".order-list") as HTMLElement;
+    function begin(event: PointerEvent) {
+      if (running || event.button !== 0) return;
+      event.preventDefault();
+      button.focus();
+      const element = button.closest(".line-edit") as HTMLElement;
+      const bounds = element.getBoundingClientRect();
+      offset = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      originalRows = rows.map(item => ({ row: item, order: item.order }));
+      dragPreview = { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height };
+      pointer = event.pointerId;
+      list.setPointerCapture(pointer);
+      draggingRow = row;
+    }
+    function move(event: PointerEvent) {
+      if (event.pointerId !== pointer) return;
+      if (dragPreview) {
+        dragPreview.left = event.clientX - offset.x;
+        dragPreview.top = event.clientY - offset.y;
+      }
+      const bounds = list.getBoundingClientRect();
+      if (event.clientY < bounds.top + 32) list.scrollTop -= 20;
+      if (event.clientY > bounds.bottom - 32) list.scrollTop += 20;
+      const elements = [...list.querySelectorAll<HTMLElement>(".line-edit")];
+      const source = rows.indexOf(row);
+      const target = elements.findIndex(element => {
+        const box = element.getBoundingClientRect();
+        return event.clientY >= box.top && event.clientY <= box.bottom;
+      });
+      if (target < 0 || target === source) return;
+      const box = elements[target].getBoundingClientRect();
+      const midpoint = box.top + box.height / 2;
+      if ((target > source && event.clientY >= midpoint) || (target < source && event.clientY <= midpoint)) {
+        moveRow(row, target);
+      }
+    }
+    function end() {
+      if (pointer === null) return;
+      const captured = pointer;
+      pointer = null;
+      dragPreview = null;
+      draggingRow = null;
+      if (list.hasPointerCapture(captured)) list.releasePointerCapture(captured);
+    }
+    function cancel() {
+      if (pointer === null) return;
+      rows = originalRows.map(item => {
+        item.row.order = item.order;
+        return item.row;
+      });
+      end();
+    }
+    function escape(event: KeyboardEvent) {
+      if (pointer !== null && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }
+    }
+    function keydown(event: KeyboardEvent) {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      moveRow(row, rows.indexOf(row) + (event.key === "ArrowUp" ? -1 : 1));
+    }
+    button.addEventListener("pointerdown", begin);
+    list.addEventListener("pointermove", move);
+    list.addEventListener("pointerup", end);
+    list.addEventListener("pointercancel", cancel);
+    list.addEventListener("lostpointercapture", cancel);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape, true);
+    button.addEventListener("keydown", keydown);
+    return { destroy() {
+      end();
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", escape, true);
+      button.removeEventListener("pointerdown", begin);
+      list.removeEventListener("pointermove", move);
+      list.removeEventListener("pointerup", end);
+      list.removeEventListener("pointercancel", cancel);
+      list.removeEventListener("lostpointercapture", cancel);
+      button.removeEventListener("keydown", keydown);
+    } };
+  }
+
   function applyChanges() {
     const result = orderedEdits(rows.map(row => ({
       order: row.order,
@@ -246,7 +347,7 @@
       <div class:viewport={mode === "region"} class:pan use:dragScroll>
       <div class="page-image" style:width={zoom + "%"}>
         <img src={page.image} alt={tr("編集するコマ", "Canvas being edited")} draggable="false" />
-        {#each rows as row, index (index)}
+        {#each rows as row, index (row)}
           {#if row.line.region}<span class="box" style={boxStyle(row.line.region)}><b>{row.order ?? "?"}</b></span>{/if}
         {/each}
         {#if mode === "region"}
@@ -277,25 +378,40 @@
           onchange={e => { for (const row of rows) row.checked = !!row.line.region && e.currentTarget.checked; }} />{tr("既存の範囲をすべて選択", "Select all existing regions")}</label>
       {/if}
       {#if rows.some(row => row.line.text.trim())}
-        <p>{tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
+        <p>{mode === "order"
+          ? tr("本文を修正し、右端のアイコンをドラッグして並び替えられます。番号は自動で更新されます。アイコンにフォーカスすると上下キーでも移動できます。",
+            "Edit the text and drag the handle on the right to reorder lines. Numbers update automatically. You can also focus a handle and use the Up and Down arrow keys.")
+          : tr("読み順を1から重複のない連番で入力してください。", "Enter each position once, starting at 1.")}</p>
       {/if}
-      {#each rows as row, index (index)}
-        <div class="line-edit">
+      {#each rows as row, index (row)}
+        <div class="line-edit" class:reordering={draggingRow === row}>
           {#if api && row.line.region}<input type="checkbox" bind:checked={row.checked} disabled={running} aria-label={tr(`範囲${row.order}をAPIで読み取る`, `Recognize region ${row.order} with API`)} />{/if}
           <input type="number" min="1" step="1" oninput={() => (orderError = "")} bind:value={row.order}
           aria-label={tr(`「${row.line.text}」の読み順`, `Reading order for ${row.line.text}`)} />
-          {#if mode === "region"}
             <textarea rows="1" bind:value={row.text} disabled={running} spellcheck="false"
               aria-label={tr(`${index + 1}行目の翻刻本文`, `Transcription text for line ${index + 1}`)}></textarea>
-          {:else}
-            <span>{row.line.text || tr("判読不能", "Unreadable")}</span>
-          {/if}
           <button class="menu-button" type="button" disabled={running} onclick={() => removeLine(index)}
             aria-label={tr(`「${row.line.text}」の枠と翻刻を削除`, `Delete region and transcription for “${row.line.text}”`)}>{tr("削除", "Delete")}</button>
+          {#if mode === "order"}
+            <button class="menu-button reorder-handle" type="button" disabled={running} use:reorderHandle={row}
+              aria-label={tr(`${index + 1}行目を並び替え`, `Reorder line ${index + 1}`)}
+              title={tr("ドラッグ、または上下キーで移動", "Drag, or use the Up and Down arrow keys")}
+              ><span aria-hidden="true">⠿</span></button>
+          {/if}
         </div>
       {/each}
     </section>
   </div>
+  {#if draggingRow && dragPreview}
+    <div class="line-edit drag-preview" aria-hidden="true" inert
+      style:left={dragPreview.left + "px"} style:top={dragPreview.top + "px"}
+      style:width={dragPreview.width + "px"} style:height={dragPreview.height + "px"}>
+      <input type="number" value={draggingRow.order} tabindex="-1" />
+      <textarea rows="1" value={draggingRow.text} tabindex="-1"></textarea>
+      <button class="menu-button" type="button" tabindex="-1">{tr("削除", "Delete")}</button>
+      <button class="menu-button reorder-handle" type="button" tabindex="-1"><span>⠿</span></button>
+    </div>
+  {/if}
 </dialog>
 
 <style>
@@ -320,10 +436,27 @@
   .box.selected { border: 2px solid #bd4525; background: #ff9d4526; }
   .select-region { inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; background: transparent; border: 0; }
   .order-list { max-height: 62dvh; overflow: auto; }
-  .line-edit { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
-  .line-edit span, .line-edit textarea { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .line-edit textarea { font: inherit; padding: .3rem; resize: vertical; field-sizing: content; }
-  .line-edit button { flex: none; }
+  .line-edit { display: flex; align-items: stretch; gap: .5rem; margin-bottom: .5rem; }
+  .line-edit textarea { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .line-edit input[type="number"], .line-edit textarea {
+    box-sizing: border-box; min-height: 2.5rem; margin: 0; padding: .4rem;
+    font: inherit; line-height: 1.5; border: 1px solid #808780; border-radius: 2px;
+  }
+  .line-edit textarea { resize: vertical; field-sizing: content; }
+  .line-edit button {
+    box-sizing: border-box; flex: 0 0 3rem; width: 3rem; height: 2.5rem;
+    align-self: flex-start; display: inline-flex; align-items: center; justify-content: center;
+    padding: 0; line-height: 1;
+  }
+  .reorder-handle { cursor: grab; touch-action: none; user-select: none; }
+  .reordering { outline: 2px dashed #d63324; outline-offset: -2px; background: #d633240d; }
+  .reordering > :global(*) { visibility: hidden; }
+  .drag-preview {
+    position: fixed; z-index: 10; margin: 0; pointer-events: none;
+    background: #f7f4ea; outline: 2px solid #d63324; outline-offset: 2px;
+    box-shadow: 0 12px 28px #19241e55;
+  }
+  .drag-preview .reorder-handle { cursor: grabbing; outline: none; }
   input[type="number"] { width: 4.5rem; padding: .3rem; }
   .order-error { flex-basis: 100%; margin: 0; color: #902d20; }
   .box.selected b { background: #913517; }
