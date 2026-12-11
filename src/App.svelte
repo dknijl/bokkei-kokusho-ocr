@@ -1697,7 +1697,7 @@ import {
   {#if editorMode && !licenseRestricted}
     {#key page.canvasId}
       <OcrEditor {page} {locale} engineId={ocrEngine} options={activeOcrOptions()} mode={editorMode} api={customApi && editorMode === "region" ? connection : undefined}
-        initialLines={editorLines} onClose={() => (editorMode = null)}
+        initialLines={editorLines} hasModelResult={variants.has(recognitionModel) || (hasLive && liveModel === recognitionModel)} onClose={() => (editorMode = null)}
         onSave={applyTranscriptionEdits} />
     {/key}
   {/if}

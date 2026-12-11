@@ -1,65 +1,68 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>墨景 操作ガイド</title><link rel="stylesheet" href="manual.css"><header><b>墨景</b><div><a href="help-en.html">English</a> · <a href="bokkei-manual.pdf" download>PDFをダウンロード</a></div></header><main><h1>墨景 操作ガイド</h1><p>資料を開いてから翻刻を比較・保存するまでの操作を、実際の画面で説明します。画像を選ぶと原寸で確認できます。</p><nav id="contents" aria-label="目次"><h2>目次</h2><ol>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墨景 操作ガイド</title><link rel="stylesheet" href="manual.css"><header><b>墨景</b><div><a href="help-en.html">English</a> · <a href="bokkei-manual.pdf" download>PDFをダウンロード</a></div></header>
+<main><h1>墨景 操作ガイド</h1><p>墨景を別のタブで開いたまま、各手順の画像と見比べてください。赤枠は操作する場所や確認する結果を示します。</p><nav id="contents" aria-label="目次"><h2>目次</h2><ol>
 <li><a href="#open">資料を開く</a></li>
 <li><a href="#read">画像と翻刻を見比べる</a></li>
 <li><a href="#fullscreen">全画面でコマと翻刻モデルを切り替える</a></li>
 <li><a href="#import">翻刻JSONを読み込む</a></li>
 <li><a href="#ocr">端末内で1コマを翻刻する</a></li>
-<li><a href="#regions">範囲を追加し、読み順を直す</a></li>
+<li><a href="#regions">範囲を追加し、本文と読み順を直す</a></li>
 <li><a href="#api">独自AIの接続を設定する</a></li>
 <li><a href="#api-result">独自AIで選んだ行を翻刻する</a></li>
 <li><a href="#character">一文字を拡大して調べる</a></li>
 <li><a href="#save">保存して、別のブラウザで開く</a></li>
 </ol></nav>
 <section id="open"><h2>1. 資料を開く</h2><ol>
-<li><h3>初回の案内を閉じる</h3><p>利用案内を読んで「同意する」を押すと、資料画像が開きます。右上で赤枠が点滅する「ヘルプ」から、いつでもこのガイドを開けます。</p><a href="manual-images/ja-notice.png"><img src="manual-images/ja-notice.png" alt="初回の案内を閉じる" width="600" height="402" loading="lazy"></a></li>
-<li><h3>資料一覧を開く</h3><p>画面右上の「資料　Manifestを選ぶ」を押すと、資料一覧とURL入力欄が開きます。</p><a href="manual-images/ja-start.png"><img src="manual-images/ja-start.png" alt="資料一覧を開く" width="565" height="64" loading="lazy"></a></li>
-<li><h3>翻刻の入った見本を選ぶ</h3><p>一覧を下にスクロールし、09「落花清談／春風日記　四編」を押します。選択画面が閉じ、最初のコマの画像と翻刻が開きます。</p><a href="manual-images/ja-choose.png"><img src="manual-images/ja-choose.png" alt="翻刻の入った見本を選ぶ" width="479" height="70" loading="lazy"></a></li>
-<li><h3>別の資料はURLから開く</h3><p>他の資料を見るときは再び資料一覧を開き、URL欄にIIIF ManifestのURLを貼って「URLから開く」を押します。画面左のサムネイルがその資料のコマに切り替わります。</p><a href="manual-images/ja-url.png"><img src="manual-images/ja-url.png" alt="別の資料はURLから開く" width="390" height="303" loading="lazy"></a></li>
+<li><h3>初回の案内を閉じる</h3><p>利用案内を読んで「同意する」を押すと、資料画像が開きます。右上で赤枠が点滅する「ヘルプ」から、いつでもこのガイドを開けます。</p><img src="manual-images/ja-notice.png" alt="初回の案内を閉じる" width="600" height="402" loading="lazy"></li>
+<li><h3>資料一覧を開く</h3><p>画面右上の「資料　Manifestを選ぶ」を押すと、資料一覧とURL入力欄が開きます。</p><img src="manual-images/ja-start.png" alt="資料一覧を開く" width="565" height="64" loading="lazy"></li>
+<li><h3>翻刻の入った見本を選ぶ</h3><p>一覧を下にスクロールし、09「落花清談／春風日記　四編」を押します。選択画面が閉じ、最初のコマの画像と翻刻が開きます。</p><img src="manual-images/ja-choose.png" alt="翻刻の入った見本を選ぶ" width="479" height="70" loading="lazy"></li>
+<li><h3>別の資料はURLから開く</h3><p>他の資料を見るときは再び資料一覧を開き、URL欄にIIIF ManifestのURLを貼って「URLから開く」を押します。画面左のサムネイルがその資料のコマに切り替わります。</p><img src="manual-images/ja-url.png" alt="別の資料はURLから開く" width="390" height="303" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="read"><h2>2. 画像と翻刻を見比べる</h2><ol>
-<li><h3>見たいコマへ移る</h3><p>画像下の「↑前」で前のコマへ、「後↓」で次のコマへ移ります。サムネイルから直接選ぶこともできます。中央のコマ番号が変わり、画像と右の翻刻欄が一緒に切り替わります。</p><a href="manual-images/ja-page.png"><img src="manual-images/ja-page.png" alt="見たいコマへ移る" width="290" height="52" loading="lazy"></a></li>
-<li><h3>原本の文字と重ねて比べる</h3><p>ツールバーの「翻刻を重ねて表示」で重ね表示を切り替えます。オンのときは翻刻が原本の対応する行に重なります。「＋」で拡大、画像右上の全画面ボタンで大きく表示できます。</p><a href="manual-images/ja-overlay.png"><img src="manual-images/ja-overlay.png" alt="原本の文字と重ねて比べる" width="318" height="478" loading="lazy"></a></li>
-<li><h3>右欄で本文を読む</h3><p>「翻刻」タブで右から左に本文を読みます。「認識結果を検索」に語を入れると一致する行が強調されます。文字サイズの「＋」「−」で本文の文字サイズを調整できます。狭い画面では画像と読取結果のタブを切り替えます。</p><a href="manual-images/ja-result.png"><img src="manual-images/ja-result.png" alt="右欄で本文を読む" width="349" height="428" loading="lazy"></a></li>
+<li><h3>見たいコマへ移る</h3><p>画像下の「↑前」で前のコマへ、「後↓」で次のコマへ移ります。サムネイルから直接選ぶこともできます。中央のコマ番号が変わり、画像と右の翻刻欄が一緒に切り替わります。</p><img src="manual-images/ja-page.png" alt="見たいコマへ移る" width="290" height="52" loading="lazy"></li>
+<li><h3>原本の文字と重ねて比べる</h3><p>ツールバーの「翻刻を重ねて表示」で重ね表示を切り替えます。オンのときは翻刻が原本の対応する行に重なります。「＋」で拡大、画像右上の全画面ボタンで大きく表示できます。</p><img src="manual-images/ja-overlay.png" alt="原本の文字と重ねて比べる" width="318" height="478" loading="lazy"></li>
+<li><h3>右欄で本文を読む</h3><p>「翻刻」タブで右から左に本文を読みます。「認識結果を検索」に語を入れると一致する行が強調されます。文字サイズの「＋」「−」で本文の文字サイズを調整できます。狭い画面では画像と読取結果のタブを切り替えます。</p><img src="manual-images/ja-result.png" alt="右欄で本文を読む" width="349" height="428" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="fullscreen"><h2>3. 全画面でコマと翻刻モデルを切り替える</h2><ol>
-<li><h3>画像を全画面で比較する</h3><p>画像右上の全画面ボタンを押します。同じコマに複数の翻刻があれば、右上のモデル名の両側にある ← → またはキーボードの左右キーで切り替えられます。「翻刻を重ねて表示」で、選んだモデルの文字を原本に重ねます。</p><a href="manual-images/ja-fullscreen-image.png"><img src="manual-images/ja-fullscreen-image.png" alt="画像を全画面で比較する" width="1469" height="360" loading="lazy"></a></li>
-<li><h3>翻刻本文を全画面で読む</h3><p>翻刻欄の全画面ボタンを押します。画像と同じく、左上の ↑ ↓ は前後のコマ、右上の ← → はそのコマの翻刻モデルを切り替えます。本文とモデル名が一緒に変わります。右端の全画面終了ボタンで戻ります。</p><a href="manual-images/ja-fullscreen-text.png"><img src="manual-images/ja-fullscreen-text.png" alt="翻刻本文を全画面で読む" width="1469" height="360" loading="lazy"></a></li>
+<li><h3>画像を全画面で比較する</h3><p>画像右上の全画面ボタンを押します。同じコマに複数の翻刻があれば、右上のモデル名の両側にある ← → またはキーボードの左右キーで切り替えられます。「翻刻を重ねて表示」で、選んだモデルの文字を原本に重ねます。</p><img src="manual-images/ja-fullscreen-image.png" alt="画像を全画面で比較する" width="1469" height="360" loading="lazy"></li>
+<li><h3>翻刻本文を全画面で読む</h3><p>翻刻欄の全画面ボタンを押します。画像と同じく、左上の ↑ ↓ は前後のコマ、右上の ← → はそのコマの翻刻モデルを切り替えます。本文とモデル名が一緒に変わります。右端の全画面終了ボタンで戻ります。</p><img src="manual-images/ja-fullscreen-text.png" alt="翻刻本文を全画面で読む" width="1469" height="360" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="import"><h2>4. 翻刻JSONを読み込む</h2><ol>
-<li><h3>ファイルを選ぶ</h3><p>「Manifestを選ぶ」を開き、「翻刻JSONを選択」の下でファイル選択ボタンを押します。展開済みのJSONファイルを選んで開くと、対応する資料とコマに移ります。パソコンでは画像へのドロップでも読み込めます。</p><a href="manual-images/ja-file.png"><img src="manual-images/ja-file.png" alt="ファイルを選ぶ" width="390" height="151" loading="lazy"></a></li>
-<li><h3>対応するコマを確認する</h3><p>右の翻刻欄で本文を確認します。画像に重ねて原本の位置と見比べます。公開URLのJSONは資料一覧のURL欄に貼り、「URLから開く」でも読み込めます。</p><a href="manual-images/ja-result.png"><img src="manual-images/ja-result.png" alt="対応するコマを確認する" width="349" height="428" loading="lazy"></a></li>
-<li><h3>コマごとにモデルを選ぶ</h3><p>モデル名が記録された別のJSONを同じコマに読み込み、「表示モデル」で比べたい結果を選びます。本文と重ね表示が切り替わります。モデル名のないJSONは「モデル不明（JSON）」と表示されます。</p><a href="manual-images/ja-source.png"><img src="manual-images/ja-source.png" alt="コマごとにモデルを選ぶ" width="194" height="30" loading="lazy"></a></li>
+<li><h3>ファイルを選ぶ</h3><p>「Manifestを選ぶ」を開き、「翻刻JSONを選択」の下でファイル選択ボタンを押します。展開済みのJSONファイルを選んで開くと、対応する資料とコマに移ります。パソコンでは画像へのドロップでも読み込めます。</p><img src="manual-images/ja-file.png" alt="ファイルを選ぶ" width="390" height="151" loading="lazy"></li>
+<li><h3>対応するコマを確認する</h3><p>右の翻刻欄で本文を確認します。画像に重ねて原本の位置と見比べます。公開URLのJSONは資料一覧のURL欄に貼り、「URLから開く」でも読み込めます。</p><img src="manual-images/ja-result.png" alt="対応するコマを確認する" width="349" height="428" loading="lazy"></li>
+<li><h3>コマごとにモデルを選ぶ</h3><p>モデル名が記録された別のJSONを同じコマに読み込み、「表示モデル」で比べたい結果を選びます。本文と重ね表示が切り替わります。モデル名のないJSONは「モデル不明（JSON）」と表示されます。</p><img src="manual-images/ja-source.png" alt="コマごとにモデルを選ぶ" width="194" height="30" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="ocr"><h2>5. 端末内で1コマを翻刻する</h2><ol>
-<li><h3>モデルを選んで開始する</h3><p>翻刻したいコマを開き、「OCRモデル」でNDL古典籍OCR-Liteまたはみんなで翻刻OCR v19を選びます。最初は処理プロファイルを「標準」にして「このページをOCR」を押します。初回はモデルが読み込まれます。</p><a href="manual-images/ja-run.png"><img src="manual-images/ja-run.png" alt="モデルを選んで開始する" width="983" height="131" loading="lazy"></a></li>
-<li><h3>原本と照合する</h3><p>処理が終わると読取結果に行が並びます。「OCR領域」で画像の枠を表示し、文字と枠を確かめます。スコアが高い行も原本と見比べてください。別のモデルで実行すると、そのモデルの翻刻が同じコマに加わります。同じモデルの修正前の版も残したい場合は、先にZIPを保存してください。</p><a href="manual-images/ja-read.png"><img src="manual-images/ja-read.png" alt="原本と照合する" width="349" height="428" loading="lazy"></a></li>
+<li><h3>モデルを選んで開始する</h3><p>翻刻したいコマを開き、「OCRモデル」でNDL古典籍OCR-Liteまたはみんなで翻刻OCR v19を選びます。最初は処理プロファイルを「標準」にして「このページをOCR」を押します。初回はモデルが読み込まれます。</p><img src="manual-images/ja-run.png" alt="モデルを選んで開始する" width="983" height="131" loading="lazy"></li>
+<li><h3>原本と照合する</h3><p>処理が終わると読取結果に行が並びます。「OCR領域」で画像の枠を表示し、文字と枠を確かめます。スコアが高い行も原本と見比べてください。別のモデルで実行すると、そのモデルの翻刻が同じコマに加わります。同じモデルの修正前の版も残したい場合は、先にZIPを保存してください。</p><img src="manual-images/ja-read.png" alt="原本と照合する" width="349" height="428" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
-<section id="regions"><h2>6. 範囲を追加し、読み順を直す</h2><ol>
-<li><h3>画像を拡大して目的の行を探す</h3><p>範囲選択画面で「画像倍率」を動かします。「スクロールモード」をオンにすると手のひらで画像をドラッグできます。目的の行が見えたらオフにして枠を描きます。「幅に合わせる」で元の倍率に戻ります。</p><a href="manual-images/ja-zoom.png"><img src="manual-images/ja-zoom.png" alt="画像を拡大して目的の行を探す" width="570" height="30" loading="lazy"></a></li>
-<li><h3>抜けた行を囲む</h3><p>「範囲を選んでOCR」（処理済みのコマでは「範囲を選んで追加OCR」）を押します。「文字行の範囲を自動検出」で候補を出すか、画像をドラッグして1行ずつ枠を追加します。削除した枠の番号は詰まり、画像と削除ボタンの番号がそろいます。</p><a href="manual-images/ja-box.png"><img src="manual-images/ja-box.png" alt="抜けた行を囲む" width="1280" height="704" loading="lazy"></a></li>
-<li><h3>必要な範囲を翻刻する</h3><p>不要な候補を削除して「選択範囲をOCR」を押します。返ってきた本文を確認し、「AI OCR結果を反映」を押すと元のコマに反映されます。</p><a href="manual-images/ja-applied.png"><img src="manual-images/ja-applied.png" alt="必要な範囲を翻刻する" width="720" height="250" loading="lazy"></a></li>
-<li><h3>誤検出を除き、順番を整える</h3><p>「翻刻箇所の順番を変更」を開きます。行の数字を1から読み順に入力し、誤検出はその行の「削除」を押します。「修正を反映」を押すと、並び順が変わり、削除した行は枠と本文が一緒に消えます。</p><a href="manual-images/ja-rows.png"><img src="manual-images/ja-rows.png" alt="誤検出を除き、順番を整える" width="435" height="230" loading="lazy"></a></li>
+<section id="regions"><h2>6. 範囲を追加し、本文と読み順を直す</h2><ol>
+<li><h3>画像を拡大して目的の行を探す</h3><p>範囲選択画面で「画像倍率」を動かします。「スクロールモード」をオンにすると手のひらで画像をドラッグできます。目的の行が見えたらオフにして枠を描きます。「幅に合わせる」で元の倍率に戻ります。</p><img src="manual-images/ja-zoom.png" alt="画像を拡大して目的の行を探す" width="570" height="30" loading="lazy"></li>
+<li><h3>抜けた行を囲む</h3><p>「範囲を選んでOCR」（処理済みのコマでは「範囲を選んで追加OCR」）を押します。「文字行の範囲を自動検出」で候補を出すか、画像をドラッグして1行ずつ枠を追加します。削除した枠の番号は詰まり、画像と削除ボタンの番号がそろいます。</p><img src="manual-images/ja-box.png" alt="抜けた行を囲む" width="1280" height="704" loading="lazy"></li>
+<li><h3>選んだ範囲を翻刻する</h3><p>不要な枠を削除して「選択範囲をOCR」を押します。読み取った本文が右側の一覧に表示されます。</p><img src="manual-images/ja-applied.png" alt="選んだ範囲を翻刻する" width="720" height="250" loading="lazy"></li>
+<li><h3>原画像を見ながら本文を直す</h3><p>画像の枠番号と右側の行番号を照合し、その行の本文欄をクリックして修正します。「AI OCR結果を反映」で修正した本文を保存します。「閉じる」を押すと、今回の変更を取り消して元のコマに戻ります。</p><img src="manual-images/ja-edit-line.png" alt="原画像を見ながら本文を直す" width="410" height="36" loading="lazy"></li>
+<li><h3>誤検出を除き、順番を整える</h3><p>「翻刻箇所の順番を変更」を開きます。行の数字を1から読み順に入力し、誤検出はその行の「削除」を押します。「修正を反映」を押すと、並び順が変わり、削除した行は枠と本文が一緒に消えます。</p><img src="manual-images/ja-rows.png" alt="誤検出を除き、順番を整える" width="435" height="230" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="api"><h2>7. 独自AIの接続を設定する</h2><ol>
-<li><h3>接続先とAPIキーを入力する</h3><p>「OCRモデル」で「＋ 独自AI APIを追加」を選ぶと設定画面が開きます。プロバイダの表示名を入力すると、保存後にその名前でモデルを選べます。利用先を選び、そこで発行したAPIキーを入力します。「その他（OpenAI互換）」では、たとえば http://localhost:8888/v1 を入力します。キーが不要なサーバーではAPI Key欄を空にできます。ローカルIPとlocalhostにはHTTPも使えますが、通信は平文です。</p><a href="manual-images/ja-connection.png"><img src="manual-images/ja-connection.png" alt="接続先とAPIキーを入力する" width="544" height="378" loading="lazy"></a></li>
-<li><h3>画像対応モデルを選び、設定を保存する</h3><p>モデル一覧がある接続先では「一覧を更新」を押し、画像入力に対応するモデルを選びます。一覧にないモデルは「画像対応モデルID」に直接入力できます。「接続設定を保存」を押し、キーを保存する場合は12文字以上のパスフレーズで暗号化します。</p><a href="manual-images/ja-model-id.png"><img src="manual-images/ja-model-id.png" alt="画像対応モデルを選び、設定を保存する" width="544" height="338" loading="lazy"></a></li>
-<li><h3>範囲選択画面を開く</h3><p>再読み込み後に保存済みの接続を使う場合は「APIキーのロックを解除」でパスフレーズを入力します。「このページをOCR」「全コマをOCR」は文字行を自動検出し、各行の画像をAPIに送ります。行を指定するには「範囲を選んでOCR」を押します。</p><a href="manual-images/ja-api-run.png"><img src="manual-images/ja-api-run.png" alt="範囲選択画面を開く" width="983" height="131" loading="lazy"></a></li>
+<li><h3>接続先とAPIキーを入力する</h3><p>「OCRモデル」で「＋ 独自AI APIを追加」を選ぶと設定画面が開きます。プロバイダの表示名を入力すると、保存後にその名前でモデルを選べます。利用先を選び、そこで発行したAPIキーを入力します。「その他（OpenAI互換）」では、たとえば http://localhost:8888/v1 を入力します。キーが不要なサーバーではAPI Key欄を空にできます。ローカルIPとlocalhostにはHTTPも使えますが、通信は平文です。</p><img src="manual-images/ja-connection.png" alt="接続先とAPIキーを入力する" width="544" height="378" loading="lazy"></li>
+<li><h3>画像対応モデルを選び、設定を保存する</h3><p>モデル一覧がある接続先では「一覧を更新」を押し、画像入力に対応するモデルを選びます。一覧にないモデルは「画像対応モデルID」に直接入力できます。「接続設定を保存」を押し、キーを保存する場合は12文字以上のパスフレーズで暗号化します。</p><img src="manual-images/ja-model-id.png" alt="画像対応モデルを選び、設定を保存する" width="544" height="338" loading="lazy"></li>
+<li><h3>範囲選択画面を開く</h3><p>再読み込み後に保存済みの接続を使う場合は「APIキーのロックを解除」でパスフレーズを入力します。「このページをOCR」「全コマをOCR」は文字行を自動検出し、各行の画像をAPIに送ります。行を指定するには「範囲を選んでOCR」を押します。</p><img src="manual-images/ja-api-run.png" alt="範囲選択画面を開く" width="983" height="131" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="api-result"><h2>8. 独自AIで選んだ行を翻刻する</h2><ol>
-<li><h3>送る範囲を確認する</h3><p>既存の行は一覧でチェックします。新しい行はドラッグするか「文字行の範囲を自動検出」で追加できます。画像と枠を照合し、余分な候補を削除します。</p><a href="manual-images/ja-api-box.png"><img src="manual-images/ja-api-box.png" alt="送る範囲を確認する" width="1280" height="704" loading="lazy"></a></li>
-<li><h3>送信して結果を反映する</h3><p>「選択範囲をOCR」を押すと、選んだ画像がブラウザから設定した接続先へ送られます。利用料金は接続先の契約に従います。応答後は本文を確認し、「AI OCR結果を反映」を押して元のコマへ戻ります。</p><a href="manual-images/ja-regions.png"><img src="manual-images/ja-regions.png" alt="送信して結果を反映する" width="440" height="30" loading="lazy"></a></li>
-<li><h3>応答が得られないとき</h3><p>「接続設定」から「使い方・ヘルプ」を開き、URL、キーの利用権限、モデルID、画像入力への対応を確認します。401・403ならキーとモデルの権限を確認します。ローカル接続では、エラーに表示される墨景のオリジンをサーバーで許可し、ブラウザのローカルネットワーク権限も確認してください。設定を直してから範囲を選び直します。</p><a href="manual-images/ja-api-help.png"><img src="manual-images/ja-api-help.png" alt="応答が得られないとき" width="544" height="726" loading="lazy"></a></li>
+<li><h3>送る範囲を確認する</h3><p>既存の行は一覧でチェックします。新しい行はドラッグするか「文字行の範囲を自動検出」で追加できます。画像と枠を照合し、余分な候補を削除します。</p><img src="manual-images/ja-api-box.png" alt="送る範囲を確認する" width="1280" height="704" loading="lazy"></li>
+<li><h3>送信して結果を反映する</h3><p>「選択範囲をOCR」を押すと、選んだ画像がブラウザから設定した接続先へ送られます。利用料金は接続先の契約に従います。応答後は右側の本文欄で誤字を修正し、「AI OCR結果を反映」を押して元のコマへ戻ります。</p><img src="manual-images/ja-regions.png" alt="送信して結果を反映する" width="440" height="30" loading="lazy"></li>
+<li><h3>応答が得られないとき</h3><p>「接続設定」から「使い方・ヘルプ」を開き、URL、キーの利用権限、モデルID、画像入力への対応を確認します。401・403ならキーとモデルの権限を確認します。ローカル接続では、エラーに表示される墨景のオリジンをサーバーで許可し、ブラウザのローカルネットワーク権限も確認してください。設定を直してから範囲を選び直します。</p><img src="manual-images/ja-api-help.png" alt="応答が得られないとき" width="544" height="726" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="character"><h2>9. 一文字を拡大して調べる</h2><ol>
-<li><h3>原本の一文字を囲む</h3><p>「一文字を選択」を押すか、「一文字OCR」タブで「画像から一文字を選択」を押します。原本上で一文字をドラッグして囲むと、右欄に切り抜きが表示されます。</p><a href="manual-images/ja-metom.png"><img src="manual-images/ja-metom.png" alt="原本の一文字を囲む" width="389" height="279" loading="lazy"></a></li>
-<li><h3>切り抜きから候補を得る</h3><p>切り抜きを見てから「この一文字を認識」を押します。公開IIIF切り抜きURLがCODHのMetomに送られ、認識候補が返ります。原本と候補の字形を見比べます。</p><a href="manual-images/ja-crop.png"><img src="manual-images/ja-crop.png" alt="切り抜きから候補を得る" width="389" height="279" loading="lazy"></a></li>
-<li><h3>異体字を確認する</h3><p>「異体字」タブに切り替え、検索欄に調べたい文字を入力します。対応する字形と正規化した文字が並ぶので、元の資料と照合します。</p><a href="manual-images/ja-variants.png"><img src="manual-images/ja-variants.png" alt="異体字を確認する" width="389" height="279" loading="lazy"></a></li>
+<li><h3>原本の一文字を囲む</h3><p>「一文字を選択」を押すか、「一文字OCR」タブで「画像から一文字を選択」を押します。原本上で一文字をドラッグして囲むと、右欄に切り抜きが表示されます。</p><img src="manual-images/ja-metom.png" alt="原本の一文字を囲む" width="389" height="279" loading="lazy"></li>
+<li><h3>切り抜きから候補を得る</h3><p>切り抜きを見てから「この一文字を認識」を押します。公開IIIF切り抜きURLがCODHのMetomに送られ、認識候補が返ります。原本と候補の字形を見比べます。</p><img src="manual-images/ja-crop.png" alt="切り抜きから候補を得る" width="389" height="279" loading="lazy"></li>
+<li><h3>異体字を確認する</h3><p>「異体字」タブに切り替え、検索欄に調べたい文字を入力します。対応する字形と正規化した文字が並ぶので、元の資料と照合します。</p><img src="manual-images/ja-variants.png" alt="異体字を確認する" width="389" height="279" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <section id="save"><h2>10. 保存して、別のブラウザで開く</h2><ol>
-<li><h3>1コマ分を保存する</h3><p>「このコマの翻刻を保存（TXT・JSON）」を押します。同じコマに保存した全モデルが対象です。ZIPを展開すると、本文を読むためのTXTと、座標付きで再利用できるJSONが入っています。</p><a href="manual-images/ja-edit.png"><img src="manual-images/ja-edit.png" alt="1コマ分を保存する" width="720" height="30" loading="lazy"></a></li>
-<li><h3>資料全体を処理して書き出す</h3><p>モデルを選んで「全コマをOCR」を押すと、保存済みコマ数が進みます。「一時停止」「再開」で続きから処理できます。完了後は各コマで読み順を変更したり、範囲を選んで追加OCRを実行したりできます。結果を反映して「全コマの翻刻を保存（ZIP）」を押します。失敗分は「失敗コマを再実行」で再試行できます。</p><a href="manual-images/ja-batch.png"><img src="manual-images/ja-batch.png" alt="資料全体を処理して書き出す" width="983" height="91" loading="lazy"></a></li>
-<li><h3>全モデルをまとめて保存する</h3><p>「全コマ・全モデルの翻刻を保存（ZIP）」を押します。この資料で保存した各コマの各モデルが対象です。ZIPの texts には本文、json にはモデル名・座標付きの翻刻が入ります。同じコマを複数モデルで読んだ場合は別ファイルになります。</p><a href="manual-images/ja-edit.png"><img src="manual-images/ja-edit.png" alt="全モデルをまとめて保存する" width="720" height="30" loading="lazy"></a></li>
-<li><h3>保存した結果を再び表示する</h3><p>別のブラウザで墨景を開き、「Manifestを選ぶ」からZIP内のJSONを選びます。複数のJSONを一度に選べます。対応するコマで「表示モデル」を切り替え、保存した本文を確認します。</p><a href="manual-images/ja-file.png"><img src="manual-images/ja-file.png" alt="保存した結果を再び表示する" width="390" height="151" loading="lazy"></a></li>
-<li><h3>このブラウザの保存内容を確認する</h3><p>「Manifestを選ぶ」を開くと、翻刻データの保存済みコマ数を確認できます。「保存した翻刻をすべて削除」を確定すると、このブラウザに保存した全資料の翻刻が削除されます。手元に残す資料は、削除前に資料ごとに全モデルのZIPを保存してください。</p><a href="manual-images/ja-storage.png"><img src="manual-images/ja-storage.png" alt="このブラウザの保存内容を確認する" width="342" height="101" loading="lazy"></a></li>
+<li><h3>1コマ分を保存する</h3><p>「このコマの翻刻を保存（TXT・JSON）」を押します。同じコマに保存した全モデルが対象です。ZIPを展開すると、本文を読むためのTXTと、座標付きで再利用できるJSONが入っています。</p><img src="manual-images/ja-edit.png" alt="1コマ分を保存する" width="720" height="30" loading="lazy"></li>
+<li><h3>資料全体を処理して書き出す</h3><p>モデルを選んで「全コマをOCR」を押すと、保存済みコマ数が進みます。「一時停止」「再開」で続きから処理できます。完了後は各コマで読み順を変更したり、範囲を選んで追加OCRを実行したりできます。結果を反映して「全コマの翻刻を保存（ZIP）」を押します。失敗分は「失敗コマを再実行」で再試行できます。</p><img src="manual-images/ja-batch.png" alt="資料全体を処理して書き出す" width="983" height="91" loading="lazy"></li>
+<li><h3>全モデルをまとめて保存する</h3><p>「全コマ・全モデルの翻刻を保存（ZIP）」を押します。この資料で保存した各コマの各モデルが対象です。ZIPの texts には本文、json にはモデル名・座標付きの翻刻が入ります。同じコマを複数モデルで読んだ場合は別ファイルになります。</p><img src="manual-images/ja-edit.png" alt="全モデルをまとめて保存する" width="720" height="30" loading="lazy"></li>
+<li><h3>保存した結果を再び表示する</h3><p>別のブラウザで墨景を開き、「Manifestを選ぶ」からZIP内のJSONを選びます。複数のJSONを一度に選べます。対応するコマで「表示モデル」を切り替え、保存した本文を確認します。</p><img src="manual-images/ja-file.png" alt="保存した結果を再び表示する" width="390" height="151" loading="lazy"></li>
+<li><h3>このブラウザの保存内容を確認する</h3><p>「Manifestを選ぶ」を開くと、翻刻データの保存済みコマ数を確認できます。「保存した翻刻をすべて削除」を確定すると、このブラウザに保存した全資料の翻刻が削除されます。手元に残す資料は、削除前に資料ごとに全モデルのZIPを保存してください。</p><img src="manual-images/ja-storage.png" alt="このブラウザの保存内容を確認する" width="342" height="101" loading="lazy"></li>
 </ol><a href="#contents">目次 ↑</a></section>
 <footer><a href="bokkei-manual.pdf" download>PDFをダウンロード</a></footer></main></html>
