@@ -672,3 +672,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .copyright-notice { white-space: pre-line; }
 
 .fullscreen-models { display: inline-flex; gap: .5rem; align-items: center; font-size: 12px; }
+
+.transcription-search-results { margin: 0 20px 12px; }
+.transcription-search-results > p { font-size: 12px; color: #52635b; }
+.search-result-list { max-height: 16rem; overflow-y: auto; display: grid; gap: 6px; }
+.search-result-list button { text-align: start; background: #f7f4e9; border: 1px solid #b9c0b6; color: #192820; padding: 8px 10px; cursor: pointer; }
+.search-result-list button:hover { border-color: #238d8c; background: #e5efea; }
+.search-result-list small, .search-result-list span { display: block; overflow-wrap: anywhere; }
+.search-result-list small { color: #235f59; margin-bottom: 4px; }

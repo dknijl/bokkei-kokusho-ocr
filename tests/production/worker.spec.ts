@@ -23,6 +23,10 @@ test("built application performs real OCR with the emitted worker and WASM asset
   page.on("worker", worker => workers.push(worker.url()));
   await page.goto("./");
   await page.locator(".run-full-ocr").click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator(".editor-page-ocr").click();
+  await expect(page.locator(".editor-page-ocr")).toBeEnabled({ timeout: 150_000 });
+  await page.locator("dialog[open] .header-actions .menu-button").click();
   await expect(page.locator("button[data-line-index]").first()).toBeVisible({ timeout: 150_000 });
   expect(workers.some(url => /\/assets\/ocr\.worker-.*\.js/.test(url))).toBe(true);
   await expect(page.locator(".run-full-ocr")).toBeEnabled();
@@ -55,6 +59,10 @@ test("built application performs real OCR with the emitted worker and WASM asset
   await page.reload();
   await expect(page.locator(".batch-phase")).toHaveText("全コマのOCR完了");
   await page.locator(".run-full-ocr").click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator(".editor-page-ocr").click();
+  await expect(page.locator(".editor-page-ocr")).toBeEnabled({ timeout: 150_000 });
+  await page.locator("dialog[open] .header-actions .menu-button").click();
   await expect(page.locator(".run-full-ocr")).toBeEnabled({ timeout: 150_000 });
   await expect(page.locator("button[data-line-index]")).toHaveCount(14);
   // Reload discards the old worker and its sessions; IndexedDB must supply the model bytes.

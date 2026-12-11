@@ -139,6 +139,10 @@ test("single-page re-OCR performs inference even when a batch result is saved", 
   await page.locator(".batch-start").click();
   await expect(page.locator(".batch-phase")).toContainText("全コマの処理完了");
   await page.locator(".run-full-ocr").click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator(".editor-page-ocr").click();
+  await expect(page.locator(".editor-page-ocr")).toBeEnabled({ timeout: 150_000 });
+  await page.locator("dialog[open] .header-actions .menu-button").click();
   await expect(page.locator(".run-full-ocr")).toBeEnabled();
   const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem("mock-calls") ?? "[]"));
   expect(calls.filter((id: string) => id.endsWith("/1"))).toHaveLength(2);
